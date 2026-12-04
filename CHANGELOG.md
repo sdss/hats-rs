@@ -15,3 +15,4 @@ This document records the main changes to the `xmatch-rs` code.
 * Added a GitHub workflow that runs `cargo test`.
 * Added the `xmatch-rs xmatch` CLI group with `add` (add catalogues, creating the product if needed) and `run` (with `--log-level`, `--quiet`, `--log-file`, `--no-log-file`, and `--trace`) commands.
 * Added a `log_level` parameter to `XMatch` and `XMatch.init_logger`.
+* Fixed phases 1-3 leaving their output in the product's `tmp` directory, while reporting it moved and marking the catalogue complete, when the product path started with `./` (e.g., `xmatch run ./`). Moving the files now fails if a file is outside the temporary directory instead of skipping it silently.

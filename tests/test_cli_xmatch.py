@@ -108,6 +108,49 @@ def test_cli_add_and_run(tmp_path, make_hats):
     assert catalog_to_b.filter(polars.col.added_by_phase == 2).height == 50
 
 
+def test_cli_run_dot_relative_path(tmp_path, make_hats, monkeypatch):
+    # Regression test: running with the product path given as "./" left the phase
+    # outputs in the temporary directory instead of moving them to the product.
+
+    ra, dec = random_patch(100, 10.0, 10.0)
+    cat_a = polars.DataFrame({"a_id": numpy.arange(100), "ra": ra, "dec": dec})
+
+    ra_b, dec_b = offset_coords(ra[:50], dec[:50], 0.3)
+    cat_b = polars.DataFrame({"b_id": numpy.arange(50), "ra": ra_b, "dec": dec_b})
+
+    hats_a = make_hats("cat_a", cat_a, "a_id")
+    hats_b = make_hats("cat_b", cat_b, "b_id")
+
+    xmatch_path = tmp_path / "xmatch"
+    runner = CliRunner()
+
+    for hats, options in [(hats_a, _new_product_options()), (hats_b, [])]:
+        result = runner.invoke(
+            xmatch_rs_cli,
+            ["xmatch", "add", str(xmatch_path), str(hats.path), *options],
+        )
+        assert result.exit_code == 0, result.output
+
+    monkeypatch.chdir(xmatch_path)
+
+    result = runner.invoke(
+        xmatch_rs_cli,
+        ["xmatch", "run", "./", "--quiet", "--no-log-file"],
+    )
+    assert result.exit_code == 0, result.output
+
+    assert not any((xmatch_path / "tmp").rglob("*.parquet"))
+
+    catalog = polars.read_parquet(xmatch_path / "catalog" / "dataset")
+    assert catalog.height == 100
+
+    catalog_to_a = polars.read_parquet(xmatch_path / "catalog_to_cat_a" / "dataset")
+    assert catalog_to_a.height == 100
+
+    catalog_to_b = polars.read_parquet(xmatch_path / "catalog_to_cat_b" / "dataset")
+    assert catalog_to_b.filter(polars.col.added_by_phase == 2).height == 50
+
+
 def test_cli_add_new_product_missing_options(tmp_path, make_hats):
     ra, dec = random_patch(10, 10.0, 10.0)
     cat_a = polars.DataFrame({"a_id": numpy.arange(10), "ra": ra, "dec": dec})

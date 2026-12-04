@@ -365,39 +365,45 @@ pub fn move_temp_files(
 ) -> Result<()> {
     std::fs::create_dir_all(&final_path)?;
 
-    if let Ok(paths) = glob(
-        format!(
-            "{}/Norder=*/Dir=*/Npix=*/*.parquet",
-            temp_path.to_string_lossy()
-        )
-        .as_str(),
-    ) {
-        for path in paths {
-            if let Ok(path) = path {
-                let new_path = PathBuf::from(
-                    path.to_string_lossy()
-                        .replace(temp_path.to_str().unwrap(), &final_path.to_string_lossy()),
-                );
+    if !temp_path.exists() {
+        return Ok(());
+    }
 
-                let new_path = if suffix.is_some() {
-                    let new_path_parent = new_path.parent().unwrap();
-                    let file_name = new_path.file_name().unwrap().to_str().unwrap();
+    // Work with absolute paths. glob() drops a leading "./" from the paths it returns, so
+    // they would not start with a relative temp_path and the files would not be moved.
+    let temp_path = std::fs::canonicalize(&temp_path)?;
+    let final_path = std::fs::canonicalize(&final_path)?;
 
-                    let re = Regex::new(r"^([a-z0-9]+)(\.parquet)$").unwrap();
-                    let new_file_name =
-                        re.replace(file_name, format!("$1-{}$2", suffix.clone().unwrap()));
+    let pattern = format!(
+        "{}/Norder=*/Dir=*/Npix=*/*.parquet",
+        glob::Pattern::escape(&temp_path.to_string_lossy())
+    );
 
-                    new_path_parent.join(new_file_name.into_owned())
-                } else {
-                    new_path
-                };
+    let re = Regex::new(r"^([a-z0-9]+)(\.parquet)$").unwrap();
 
-                std::fs::create_dir_all(new_path.parent().unwrap())?;
-                std::fs::rename(path, new_path)?;
-            }
+    for path in glob(&pattern)? {
+        let path = path?;
+
+        let Ok(relative) = path.strip_prefix(&temp_path) else {
+            bail!(
+                "File {} is not in the temporary directory {}.",
+                path.display(),
+                temp_path.display()
+            );
+        };
+
+        let mut new_path = final_path.join(relative);
+
+        if let Some(suffix) = &suffix {
+            let file_name = new_path.file_name().unwrap().to_string_lossy();
+            let new_file_name = re
+                .replace(&file_name, format!("$1-{suffix}$2"))
+                .into_owned();
+            new_path.set_file_name(new_file_name);
         }
-    } else {
-        bail!("Unexpected glob result when moving temp files.")
+
+        std::fs::create_dir_all(new_path.parent().unwrap())?;
+        std::fs::rename(path, new_path)?;
     }
 
     Ok(())
@@ -891,6 +897,45 @@ pub(crate) fn should_skip(xmatch_data: &XMatchData, phase: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_move_temp_files_dot_relative_path() {
+        // Regression test: a temporary path starting with "./" (an xmatch path given as
+        // "./") left the files in the temporary directory.
+        let root = PathBuf::from(format!(
+            "./target/test_move_temp_files_{}",
+            std::process::id()
+        ));
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+
+        let temp_path = root.join("tmp/dataset");
+        let final_path = root.join("final/dataset");
+
+        let pixel_dir = temp_path.join("Norder=4/Dir=0/Npix=671");
+        std::fs::create_dir_all(&pixel_dir).unwrap();
+        std::fs::write(pixel_dir.join("abc123.parquet"), b"").unwrap();
+
+        move_temp_files(
+            temp_path.clone(),
+            final_path.clone(),
+            Some("cat-1-100".into()),
+        )
+        .unwrap();
+
+        assert!(
+            final_path
+                .join("Norder=4/Dir=0/Npix=671/abc123-cat-1-100.parquet")
+                .exists()
+        );
+        assert!(std::fs::read_dir(&pixel_dir).unwrap().next().is_none());
+
+        // A missing temporary directory is not an error.
+        move_temp_files(root.join("missing"), final_path, None).unwrap();
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn test_flag_best_per_group() {
