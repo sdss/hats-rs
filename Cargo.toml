@@ -29,9 +29,12 @@ codegen-units = 1   # Allow maximum cross-crate optimization (increases compile 
 [dependencies]
 anyhow = "1"
 cdshealpix = "0.9.1"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 glob = "0.3.3"
-polars = { version = "0.55.2", features = ["lazy", "dtype-u8", "dtype-u16", "row_hash", "object", "parquet", "strings", "trigonometry", "semi_anti_join", "is_in", "dtype-datetime", "timezones", "dtype-array"] }
+# "object" is not used directly, but pyo3-polars/derive enables polars-core/object via
+# polars-plan/python and polars-ops fails to compile unless it is enabled consistently.
+# The dtype-* and timezones features let arbitrary catalogue columns pass through the
+# repartition, rechunk, margin and index routines.
+polars = { version = "0.55.2", features = ["lazy", "parquet", "object", "dtype-u8", "dtype-u16", "dtype-datetime", "timezones", "dtype-array"] }
 pyo3 = { version = "0.29", default-features = false,  features = ["extension-module", "anyhow"] }
 pyo3-polars = { version = "0.28", features = ["derive", "lazy"] }
 rayon = "1.12"
@@ -40,4 +43,3 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4", "fast-rng"] }
 regex = "1"
 itertools = "0.14.0"
-numpy = "0.29.0"
