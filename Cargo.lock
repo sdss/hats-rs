@@ -987,10 +987,8 @@ version = "0.1.1-alpha.1"
 dependencies = [
  "anyhow",
  "cdshealpix",
- "chrono",
  "glob",
  "itertools",
- "numpy",
  "polars",
  "pyo3",
  "pyo3-polars",

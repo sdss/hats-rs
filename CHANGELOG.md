@@ -2,6 +2,12 @@
 
 This document records the main changes to the `hats-rs` code.
 
+## Next release
+
+### ⚙️ Engineering
+
+* Removed the unused `chrono` and `numpy` Rust dependencies and the unused `row_hash`, `strings`, `trigonometry`, `semi_anti_join`, and `is_in` Polars features, left over from the cross-matching code that moved to `xmatch-rs`.
+
 ## 0.1.0 - 2026-12-05
 
 ### 🚀 New
