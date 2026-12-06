@@ -1,5 +1,9 @@
 [project]
-name = "xmatch-rs"
+name = "hats-rs"
+description = "Tools to convert catalogues to HATS collections and handle them, with a Rust core."
+authors = [{ name = "José Sánchez-Gallego", email = "gallegoj@uw.edu" }]
+license = "BSD-3-Clause"
+readme = "README.md"
 requires-python = ">=3.12"
 classifiers = [
     "Programming Language :: Rust",
@@ -18,17 +22,10 @@ dependencies = [
     "pydantic>=2.12.5",
     "questionary>=2.1.1",
     "sdsstools>=1.9.7",
-    "sqlmodel>=0.0.48",
 ]
 
 [project.scripts]
-xmatch-rs = "xmatch_rs.cli:xmatch_rs_cli"
-
-[project.optional-dependencies]
-db = [
-    "adbc-driver-postgresql>=1.11.0",
-    "psycopg[binary]>=3.3.4",
-]
+hats-rs = "hats_rs.cli:hats_rs_cli"
 
 [dependency-groups]
 dev = [
@@ -56,7 +53,7 @@ test = [
 
 [tool.maturin]
 python-source = "python"
-module-name = "xmatch_rs._xmatch_rs_lib"
+module-name = "hats_rs._hats_rs_lib"
 strip = true
 
 [tool.uv]
@@ -76,7 +73,7 @@ unfixable = ["F841"]
 "__init__.py" = ["F403", "E402", "F401"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["xmatch_rs"]
+known-first-party = ["hats_rs"]
 lines-after-imports = 2
 section-order = ["future", "standard-library", "typing", "third-party", "sdss", "first-party", "local-folder"]
 
@@ -92,16 +89,16 @@ root = ["python"]
 return-type-inference = "always"
 
 [tool.pytest.ini_options]
-addopts = "--cov xmatch_rs --cov-report xml --cov-report html --cov-report term -W ignore"
+addopts = "--cov hats_rs --cov-report xml --cov-report html --cov-report term -W ignore"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
 branch = true
-include = ["python/xmatch_rs/*"]
+include = ["python/hats_rs/*"]
 omit = [
-    "python/xmatch_rs/__main__.py",
-    "python/xmatch_rs/exceptions.py"
+    "python/hats_rs/__main__.py",
+    "python/hats_rs/exceptions.py"
 ]
 
 [tool.coverage.report]

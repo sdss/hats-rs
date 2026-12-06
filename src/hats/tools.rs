@@ -194,15 +194,15 @@ pub fn scan_pixel_from_hats_dataset(
 
 /// Returns a data frame containing the pixel rows.
 ///
-/// This just calls [scan_pixels_from_xmatch_dataset] with the provided arguments and returns
+/// This just calls [scan_pixel_from_hats_dataset] with the provided arguments and returns
 /// the collected `DataFrame`.
 pub fn pixel_from_hats_dataset(
-    xmatch_path: PathBuf,
+    dataset_path: PathBuf,
     order: u8,
     pixel: u64,
     strict: bool,
 ) -> Result<Option<DataFrame>> {
-    let lf = scan_pixel_from_hats_dataset(xmatch_path, order, pixel, strict)?;
+    let lf = scan_pixel_from_hats_dataset(dataset_path, order, pixel, strict)?;
 
     if lf.is_none() {
         return Ok(None);

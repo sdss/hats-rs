@@ -22,7 +22,7 @@ jobs:
       - name: Create release
         uses: taiki-e/create-gh-release-action@v1
         with:
-          title: xmatch-rs $version
+          title: hats-rs $version
           changelog: CHANGELOG.md
           token: ${{ secrets.GITHUB_TOKEN }}
 

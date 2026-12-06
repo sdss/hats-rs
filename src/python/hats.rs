@@ -192,7 +192,7 @@ pub(crate) mod py_hats {
         let py = m.py();
         py.import("sys")?
             .getattr("modules")?
-            .set_item("xmatch_rs._xmatch_rs_lib.hats", m)?;
+            .set_item("hats_rs._hats_rs_lib.hats", m)?;
         Ok(())
     }
 }

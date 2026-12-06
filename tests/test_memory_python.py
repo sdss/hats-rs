@@ -17,17 +17,16 @@ from astropy.io import fits
 from astropy.table import Table
 from polars.testing import assert_frame_equal
 
-from xmatch_rs.convert import (
+from hats_rs.convert import (
     convert_to_parquet,
     read_astropy_to_dataframe,
     read_fits_to_dataframe,
 )
-from xmatch_rs.database.load import _write_pixel_to_database
-from xmatch_rs.hats.object import add_sequential_primary_key
-from xmatch_rs.hats.tools import calculate_max_proper_motion
-from xmatch_rs.schema import Schema
+from hats_rs.hats.object import add_sequential_primary_key
+from hats_rs.hats.tools import calculate_max_proper_motion
+from hats_rs.schema import Schema
 
-from .conftest import make_schema, offset_coords, random_patch, read_catalog_to
+from .conftest import make_schema
 
 
 def _pm_hats(df: polars.DataFrame, **schema_kwargs) -> types.SimpleNamespace:
@@ -84,86 +83,6 @@ def test_max_proper_motion_epoch_column(pm_df: polars.DataFrame):
 
     pm = calculate_max_proper_motion(hats, epoch=2020.0, percentile=0)
     assert pm == pytest.approx(20e-3)
-
-
-def test_write_pixel_to_database_batches(tmp_path, monkeypatch):
-    pixel_path = tmp_path / "dataset" / "Norder=2" / "Dir=0" / "Npix=10"
-    pixel_path.mkdir(parents=True)
-
-    data = polars.DataFrame(
-        {
-            "id": numpy.arange(10, dtype=numpy.int64),
-            "_healpix_29": numpy.arange(10, dtype=numpy.uint64),
-        }
-    )
-    data.write_parquet(pixel_path / "0.parquet")
-
-    written: list[tuple[polars.DataFrame, str]] = []
-
-    def write_database(self, table_name, **kwargs):
-        written.append((self, table_name))
-
-    monkeypatch.setattr(polars.DataFrame, "write_database", write_database)
-
-    _write_pixel_to_database(
-        (2, 10),
-        dataset_path=tmp_path,
-        database_uri="postgresql://",
-        schema="catalogdb",
-        table_name="test",
-        load_hats_columns=True,
-        chunk_size=4,
-    )
-
-    assert len(written) > 1
-    assert {table_name for _, table_name in written} == {"catalogdb.test"}
-
-    result = polars.concat([df for df, _ in written])
-    expected = data.rename({"_healpix_29": "healpix_29"}).with_columns(
-        polars.lit(2, dtype=polars.UInt8).alias("hats_norder"),
-        polars.lit(0, dtype=polars.UInt32).alias("hats_dir"),
-        polars.lit(10, dtype=polars.UInt64).alias("hats_npix"),
-    )
-    assert_frame_equal(result, expected)
-
-    written.clear()
-    _write_pixel_to_database(
-        (2, 10),
-        dataset_path=tmp_path,
-        database_uri="postgresql://",
-        schema="catalogdb",
-        table_name="test",
-        load_hats_columns=False,
-    )
-    assert_frame_equal(
-        polars.concat([df for df, _ in written]), data.drop("_healpix_29")
-    )
-
-
-def test_describe(make_hats, make_xmatch):
-    ra, dec = random_patch(200, 10.0, 10.0)
-    cat_a = polars.DataFrame({"a_id": numpy.arange(200), "ra": ra, "dec": dec})
-
-    ra_b, dec_b = offset_coords(ra[:100], dec[:100], 0.3)
-    cat_b = polars.DataFrame({"b_id": numpy.arange(100), "ra": ra_b, "dec": dec_b})
-
-    xm = make_xmatch()
-    xm.add_catalogue(make_hats("cat_a", cat_a, "a_id").path, name="cat_a")
-    xm.add_catalogue(make_hats("cat_b", cat_b, "b_id").path, name="cat_b")
-    xm.run()
-
-    describe = xm.describe()
-    assert describe["catalogue"].to_list() == ["cat_a", "cat_b"]
-    assert describe["n_rows"].to_list() == [200, 100]
-
-    for name, pk in [("cat_a", "a_id"), ("cat_b", "b_id")]:
-        catalog_to = read_catalog_to(xm, name)
-        row = describe.filter(polars.col.catalogue == name)
-        for phase in catalog_to["added_by_phase"].unique():
-            in_phase = catalog_to.filter(polars.col.added_by_phase == phase)
-            matched = in_phase.filter(polars.col.best)[pk].unique().len()
-            assert row[f"phase_{phase}_entries"].item() == in_phase.height
-            assert row[f"phase_{phase}_matched"].item() == matched
 
 
 def _read_fits_reference(path) -> polars.DataFrame:

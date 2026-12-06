@@ -4,7 +4,7 @@
 # @Filename: conftest.py
 # @License: BSD 3-clause (http://www.opensource.org/licenses/BSD-3-Clause)
 
-"""Fixtures to build small synthetic HATS catalogues and cross-match products."""
+"""Fixtures to build small synthetic HATS catalogues."""
 
 from __future__ import annotations
 
@@ -16,16 +16,7 @@ import numpy
 import polars
 import pytest
 
-from xmatch_rs.hats.hats import HATS
-from xmatch_rs.xmatch.xmatch import XMatch
-
-
-# Epoch and pixelation order used for all the test cross-match products.
-XMATCH_EPOCH = 2015.5
-XMATCH_ORDER = 5
-
-# Run ID used for the test cross-match products.
-XMATCH_RUN_ID = 100
+from hats_rs.hats.hats import HATS
 
 
 def make_schema(
@@ -104,44 +95,6 @@ def make_hats(tmp_path: pathlib.Path) -> Callable[..., HATS]:
     return _make_hats
 
 
-@pytest.fixture
-def make_xmatch(tmp_path: pathlib.Path) -> Callable[..., XMatch]:
-    """Returns a function that creates an empty cross-match product."""
-
-    def _make_xmatch(name: str = "xmatch", run_id: int = XMATCH_RUN_ID) -> XMatch:
-        return XMatch(
-            tmp_path / name,
-            version="test",
-            epoch=XMATCH_EPOCH,
-            pixelation_order=XMATCH_ORDER,
-            run_id=run_id,
-            quiet=True,
-            logfile=False,
-        )
-
-    return _make_xmatch
-
-
-def read_catalog(xm: XMatch) -> polars.DataFrame:
-    """Reads the ``catalog`` dataset of a cross-match product."""
-
-    path = xm.path / "catalog" / "dataset"
-    if not path.exists() or not any(path.rglob("*.parquet")):
-        return polars.DataFrame(schema={"catalogid": polars.UInt64, "added_by": str})
-
-    return polars.scan_parquet(path, hive_partitioning=False).collect()
-
-
-def read_catalog_to(xm: XMatch, name: str) -> polars.DataFrame:
-    """Reads the ``catalog_to_<name>`` dataset of a cross-match product."""
-
-    path = xm.path / f"catalog_to_{name}" / "dataset"
-    if not path.exists() or not any(path.rglob("*.parquet")):
-        return polars.DataFrame()
-
-    return polars.scan_parquet(path, hive_partitioning=False).collect()
-
-
 def random_patch(
     n: int,
     ra0: float,
@@ -166,13 +119,3 @@ def random_patch(
     dec = dec0 - size + (ii + 0.5) * step + jitter[1]
 
     return ra, dec
-
-
-def offset_coords(
-    ra: numpy.ndarray,
-    dec: numpy.ndarray,
-    arcsec: float,
-) -> tuple[numpy.ndarray, numpy.ndarray]:
-    """Offsets coordinates in Dec by a number of arcsec."""
-
-    return ra, dec + arcsec / 3600.0

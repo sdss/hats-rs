@@ -1,3 +1,37 @@
-# xmatch-rs
+# hats-rs
 
-Astronomical catalogue cross-matching.
+Tools to convert astronomical catalogues (Parquet, FITS, CSV, and other formats supported by `astropy`) to [HATS](https://www.ivoa.net/documents/Notes/HATS/20250822/NOTE-hats-ivoa-1.0-20250822.html) collections and to handle them. Performance-critical routines (repartitioning, rechunking, index and margin creation, HEALPix utilities) are implemented in Rust and exposed to Python using [PyO3](https://pyo3.rs).
+
+`hats-rs` was split from [xmatch-rs](https://github.com/sdss/xmatch-rs), which now contains only the cross-matching engine and the database loading tools. The HATS collections created with `hats-rs` are the input for `xmatch-rs`.
+
+## Installation
+
+```console
+pip install hats-rs
+```
+
+To build from source you need a Rust toolchain and [uv](https://docs.astral.sh/uv/):
+
+```console
+uv sync
+uv run maturin develop --uv --release
+```
+
+## Usage
+
+```console
+hats-rs convert DATA_PATH COLLECTION_PATH --schema schema.yaml
+hats-rs create-index COLLECTION_PATH INDEX_COLUMN
+hats-rs create-margin COLLECTION_PATH BUFFER_ARCSEC
+hats-rs schema generate DATA_PATH -o schema.yaml
+hats-rs schema validate schema.yaml
+```
+
+From Python:
+
+```python
+from hats_rs import HATS
+
+hats = HATS.convert_to_hats("data.parquet", "my_collection", schema="schema.yaml")
+lf = hats.get_as_lazyframe()
+```

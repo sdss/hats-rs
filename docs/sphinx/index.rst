@@ -1,8 +1,8 @@
 
-xmatch-rs documentation
+hats-rs documentation
 =======================
 
-This is the documentation for the ``xmatch-rs`` package.
+This is the documentation for the ``hats-rs`` package.
 
 Contents
 --------
@@ -16,8 +16,8 @@ Contents
 Links
 -----
 
-* `Repository <https://github.com/sdss/xmatch-rs>`__
-* `Issue tracking <https://github.com/sdss/xmatch-rs/issues>`__
+* `Repository <https://github.com/sdss/hats-rs>`__
+* `Issue tracking <https://github.com/sdss/hats-rs/issues>`__
 
 
 Indices and tables

@@ -1,6 +1,6 @@
 import os
 
-from xmatch_rs import __version__
+from hats_rs import __version__
 
 
 # Are we building in RTD?
@@ -47,7 +47,7 @@ source_parsers = {
 master_doc = "index"
 
 # General information about the project.
-project = "xmatch-rs"
+project = "hats-rs"
 copyright = "{0}, {1}".format("2026-", "SDSS Collaboration")
 author = "SDSS Collaboration"
 
@@ -126,11 +126,11 @@ rst_epilog = f"""
 # The theme to use for HTML and HTML Help pages.  See the documentation for
 # a list of builtin themes.
 html_theme = "furo"
-html_title = "xmatch-rs documentation"
+html_title = "hats-rs documentation"
 html_logo = "_static/sdssv_logo.png"
 html_favicon = "./_static/favicon.ico"
 html_theme_options = {
-    "source_repository": "https://github.com/sdss/xmatch-rs/",
+    "source_repository": "https://github.com/sdss/hats-rs/",
     "source_branch": "main",
     "source_directory": "docs/sphinx",
 }

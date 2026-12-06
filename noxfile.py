@@ -42,7 +42,7 @@ def docs_live(session):
                 # for sphinx
                 "-b=dirhtml",
                 "-a",
-                "--watch=../../python/xmatch_rs",
+                "--watch=../../python/hats_rs",
                 docs_dir,
                 destination,
                 external=True,

@@ -15,8 +15,8 @@ import numpy
 import polars
 import pytest
 
-from xmatch_rs._xmatch_rs_lib import hats as _rs_hats
-from xmatch_rs.hats.index import create_index
+from hats_rs._hats_rs_lib import hats as _rs_hats
+from hats_rs.hats.index import create_index
 
 from .conftest import random_patch
 

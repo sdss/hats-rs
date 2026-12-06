@@ -30,7 +30,7 @@ pub(crate) mod py_healpix {
         let py = m.py();
         py.import("sys")?
             .getattr("modules")?
-            .set_item("xmatch_rs._xmatch_rs_lib.healpix", m)?;
+            .set_item("hats_rs._hats_rs_lib.healpix", m)?;
         Ok(())
     }
 }

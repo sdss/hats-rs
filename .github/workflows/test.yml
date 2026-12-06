@@ -45,7 +45,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           command: develop
-          args: --release --uv --group test --extras db
+          args: --release --uv --group test
           sccache: true
 
       - name: Test with pytest

@@ -4,7 +4,7 @@
 # You can set these variables from the command line.
 SPHINXOPTS    =
 SPHINXBUILD   = python -msphinx
-SPHINXPROJ    = xmatch-rs
+SPHINXPROJ    = hats-rs
 SOURCEDIR     = .
 BUILDDIR      = _build
 

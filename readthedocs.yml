@@ -6,7 +6,7 @@ build:
     python: '3.13'
   # jobs:
   #   pre_build:
-  #     - sphinx-apidoc -o docs/sphinx/apidocs python/xmatch_rs
+  #     - sphinx-apidoc -o docs/sphinx/apidocs python/hats_rs
 
 sphinx:
   configuration: docs/sphinx/conf.py

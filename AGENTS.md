@@ -2,7 +2,7 @@
 
 ## Mission
 
-This repository implements astronomical catalogue cross-matching with a high-performance Rust core and a Python interface. The package also implements tools to convert from different types of files (Parquet, FITS, CSV) to the [HATS](https://www.ivoa.net/documents/Notes/HATS/20250822/NOTE-hats-ivoa-1.0-20250822.html) format, as well as utilities to manage database load.
+This repository implements tools to convert astronomical catalogues from different types of files (Parquet, FITS, CSV) to the [HATS](https://www.ivoa.net/documents/Notes/HATS/20250822/NOTE-hats-ivoa-1.0-20250822.html) format and to handle HATS collections (indices, margin caches, catalogue schemas), with a high-performance Rust core and a Python interface. The cross-matching engine and database loading tools live in the separate, Rust-only `xmatch-rs` project.
 
 Overall, user-facing functionality is provided through the Python interface and CLI, while performance-critical operations are handled by the Rust core.
 
@@ -10,13 +10,12 @@ Keep changes small, correct, and consistent with the existing architecture. Pref
 
 ## Project structure
 
-- `src/` — Rust implementation of the matching engine and supporting utilities.
-- `python/xmatch_rs/` — Python package, CLI, conversion utilities, and schema helpers.
-- `python/xmatch_rs/conversion/` — Tools to convert from different file formats (Parquet, FITS, CSV) to Parquet.
-- `python/xmatch_rs/hats/` — Tools and utilities related to the HATS format, including converting datasets to HATS collections.
-- `python/xmatch_rs/xmatch/` — Runs the cross-matching engine and provides related utilities.
-- `python/xmatch_rs/cli.py` — Command-line interface for interacting with the package.
-- `python/xmatch_rs/database/` — Database management and loading utilities.
+- `src/` — Rust implementation of the HATS routines (repartitioning, rechunking, indices, margins) and HEALPix utilities.
+- `python/hats_rs/` — Python package, CLI, conversion utilities, and schema helpers.
+- `python/hats_rs/convert/` — Tools to convert from different file formats (Parquet, FITS, CSV) to Parquet.
+- `python/hats_rs/hats/` — Tools and utilities related to the HATS format, including converting datasets to HATS collections.
+- `python/hats_rs/schema/` — Catalogue schema models, validation, and generation.
+- `python/hats_rs/cli.py` — Command-line interface for interacting with the package.
 - `tests/` — regression tests for Python-facing functionality.
 - `docs/sphinx/` — Sphinx documentation.
 - `Cargo.toml` and `pyproject.toml` — Rust and Python configuration.
