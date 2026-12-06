@@ -24,7 +24,7 @@ from click.testing import CliRunner
 from polars.testing import assert_frame_equal
 
 from hats_rs.cli import hats_rs_cli
-from hats_rs.database import (
+from hats_rs.database.load import (
     _write_pixel_to_database,
     create_table_sql,
     polars_dtype_to_sql,

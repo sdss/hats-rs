@@ -3,7 +3,7 @@
 #
 # @Author: José Sánchez-Gallego (gallegoj@uw.edu)
 # @Date: 2026-06-06
-# @Filename: database.py
+# @Filename: load.py
 # @License: BSD 3-clause (http://www.opensource.org/licenses/BSD-3-Clause)
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import datetime
 import functools
 import multiprocessing
 import pathlib
-import re
 
 from typing import TYPE_CHECKING, Any, Mapping
 
@@ -26,7 +25,6 @@ from rich.progress import (
     TextColumn,
     TimeElapsedColumn,
 )
-from rich.status import Status
 
 from sdsstools.utils import Timer
 
@@ -34,8 +32,6 @@ from hats_rs.hats.tools import get_pixel_path
 
 
 if TYPE_CHECKING:
-    from psycopg import sql
-
     from hats_rs import HATS
 
 
@@ -389,8 +385,11 @@ def write_hats_dataset_to_database(
         f"in {timer.elapsed:,.1f} seconds."
     )
 
+    from hats_rs.database.tools import create_indices as create_indices_fn
+    from hats_rs.database.tools import create_primary_key as create_primary_key_fn
+
     if create_primary_key and (primary_key := hats.schema.model.primary_key):
-        create_primary_key_on_table(
+        create_primary_key_fn(
             database_uri,
             table_name,
             database_names.get(primary_key, primary_key),
@@ -399,7 +398,7 @@ def write_hats_dataset_to_database(
         )
 
     if create_indices:
-        create_indices_on_table(
+        create_indices_fn(
             database_uri,
             table_name,
             list(hats.schema.model.database.indices),
@@ -439,151 +438,3 @@ def _write_pixel_to_database(
             if_table_exists="append",
             engine="adbc",
         )
-
-
-def rich_status(
-    console: Console,
-    message: str,
-    spinner: str = "bouncingBar",
-    spinner_style="blue",
-) -> Status:
-    """Returns a custom status context manager for the console."""
-
-    return console.status(message, spinner=spinner, spinner_style=spinner_style)
-
-
-def function_to_composed(func: str) -> sql.Composed:
-    """Converts a function call string to a psycopg ``Composed`` object."""
-
-    _, sql = _import_psycopg()
-
-    match = re.match(r"(\w+)\((.*)\)", func)
-    if not match:
-        raise ValueError(f"Invalid function call: {func}")
-
-    func_name, args_str = match.groups()
-    args = [arg.strip() for arg in args_str.split(",") if arg.strip()]
-
-    return sql.Composed(
-        [
-            sql.Identifier(func_name),
-            sql.SQL("("),
-            sql.SQL(", ").join(sql.Identifier(arg) for arg in args),
-            sql.SQL(")"),
-        ]
-    )
-
-
-def create_primary_key_on_table(
-    database_uri: str,
-    table_name: str,
-    primary_key: str | list[str],
-    schema: str = "public",
-    console: Console | None = None,
-) -> None:
-    """Creates a primary key on a table.
-
-    Parameters
-    ----------
-    database_uri
-        The URI of the database to connect to.
-    table_name
-        The name of the table.
-    primary_key
-        The column or list of columns to use as primary key.
-    schema
-        The schema of the table.
-    console
-        The console to use to output messages. If `None`, messages are not shown.
-
-    """
-
-    psycopg, sql = _import_psycopg()
-
-    cl = console or Console(quiet=True)
-    tbl_qual = f"{schema}.{table_name}"
-
-    pk_columns = [primary_key] if isinstance(primary_key, str) else primary_key
-    pk_str = ", ".join(pk_columns)
-
-    with (
-        Timer() as timer,
-        rich_status(cl, f"Creating PK on [blue]{tbl_qual} ({pk_str})[/] ..."),
-        psycopg.connect(database_uri) as conn,
-        conn.cursor() as cursor,
-    ):
-        cursor.execute(
-            sql.SQL("ALTER TABLE {} ADD PRIMARY KEY ({})").format(
-                sql.Identifier(schema, table_name),
-                sql.SQL(", ").join(sql.Identifier(col) for col in pk_columns),
-            )
-        )
-
-    cl.print(
-        f"[green][✔][/] Created PK on [blue]{tbl_qual}[/] "
-        f"in {timer.elapsed:,.1f} seconds."
-    )
-
-
-def create_indices_on_table(
-    database_uri: str,
-    table_name: str,
-    indices: list[str | list[str]],
-    schema: str = "public",
-    console: Console | None = None,
-) -> None:
-    """Creates indices on a table.
-
-    Parameters
-    ----------
-    database_uri
-        The URI of the database to connect to.
-    table_name
-        The name of the table.
-    indices
-        A list of indices to create. Each index can be a column name, a list of
-        column names for a multi-column index, or a function call such as
-        ``q3c_ang2ipix(ra, dec)``.
-    schema
-        The schema of the table.
-    console
-        The console to use to output messages. If `None`, messages are not shown.
-
-    """
-
-    if len(indices) == 0:
-        return
-
-    psycopg, sql = _import_psycopg()
-
-    cl = console or Console(quiet=True)
-    tbl_qual = f"{schema}.{table_name}"
-
-    with (
-        Timer() as timer,
-        rich_status(cl, f"Creating indices on [blue]{tbl_qual}[/] ..."),
-        psycopg.connect(database_uri) as conn,
-        conn.cursor() as cursor,
-    ):
-        for index in indices:
-            # Depending on the type of index (list of columns, single column, or
-            # function), we need to create the appropriate SQL object.
-            if isinstance(index, list):
-                columns = sql.SQL(", ").join(sql.Identifier(col) for col in index)
-            elif "(" in index:
-                columns = function_to_composed(index)
-            else:
-                columns = sql.Identifier(index)
-
-            with rich_status(cl, f"Creating index [blue]{index}[/] ..."):
-                cursor.execute(
-                    sql.SQL("CREATE INDEX ON {} ({})").format(
-                        sql.Identifier(schema, table_name),
-                        columns,
-                    )
-                )
-
-    cl.print(
-        f"[green][✔][/] Created indices on [blue]{tbl_qual}[/] "
-        f"in {timer.elapsed:,.1f} seconds."
-    )

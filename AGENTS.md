@@ -15,7 +15,7 @@ Keep changes small, correct, and consistent with the existing architecture. Pref
 - `python/hats_rs/convert/` — Tools to convert from different file formats (Parquet, FITS, CSV) to Parquet.
 - `python/hats_rs/hats/` — Tools and utilities related to the HATS format, including converting datasets to HATS collections.
 - `python/hats_rs/schema/` — Catalogue schema models, validation, and generation.
-- `python/hats_rs/database.py` — Loading HATS collections into PostgreSQL.
+- `python/hats_rs/database/` — Loading HATS collections into PostgreSQL, and downloading and copying tables.
 - `python/hats_rs/cli.py` — Command-line interface for interacting with the package.
 - `tests/` — regression tests for Python-facing functionality.
 - `docs/sphinx/` — Sphinx documentation.

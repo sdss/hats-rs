@@ -28,6 +28,10 @@ hats-rs schema validate schema.yaml
 
 # Load the object catalogue into PostgreSQL (requires pip install hats-rs[db]).
 hats-rs load-hats postgresql://user@host/dbname COLLECTION_PATH -w 8
+
+# Download a table to Parquet files, and copy a table between databases.
+hats-rs download-table postgresql://user@host/dbname TABLE_NAME OUTPUT_PATH --schema catalogdb
+hats-rs copy-table postgresql://user@host1/dbname postgresql://user@host2/dbname TABLE_NAME
 ```
 
 From Python:
