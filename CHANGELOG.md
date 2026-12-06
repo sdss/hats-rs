@@ -2,7 +2,7 @@
 
 This document records the main changes to the `hats-rs` code.
 
-## Next version
+## 0.1.0 - 2026-12-05
 
 ### 🚀 New
 
