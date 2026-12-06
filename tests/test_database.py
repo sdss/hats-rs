@@ -30,6 +30,7 @@ from hats_rs.database.load import (
     polars_dtype_to_sql,
     write_hats_dataset_to_database,
 )
+from hats_rs.database.tools import _CSVRecordSplitter
 from hats_rs.hats.hats import HATS
 
 from .conftest import make_schema, random_patch
@@ -138,6 +139,74 @@ def test_write_pixel_to_database_batches(tmp_path, monkeypatch):
         polars.concat([df for df, _ in written]),
         data.drop("_healpix_29"),
     )
+
+
+CSV_DATA = b'1,a\n2,"multi\nline, with ""quotes"""\n3,\n4,"x\ny\nz"\n5,e\n'
+
+
+def _split(tmp_path, blocks: list[bytes], chunk_size: int) -> list[bytes]:
+    with _CSVRecordSplitter(tmp_path, "table", chunk_size) as splitter:
+        for block in blocks:
+            splitter.write(block)
+
+    files = sorted(tmp_path.glob("table_*.csv"))
+    assert [f.name for f in files] == [
+        f"table_{ii:04d}.csv" for ii in range(1, len(files) + 1)
+    ]
+
+    return [f.read_bytes() for f in files]
+
+
+@pytest.mark.parametrize("block_size", [1, 2, 3, 7, 1000])
+def test_csv_record_splitter(tmp_path, block_size: int):
+    blocks = [
+        CSV_DATA[ii : ii + block_size] for ii in range(0, len(CSV_DATA), block_size)
+    ]
+
+    chunks = _split(tmp_path, blocks, chunk_size=2)
+
+    assert chunks == [
+        b'1,a\n2,"multi\nline, with ""quotes"""\n',
+        b'3,\n4,"x\ny\nz"\n',
+        b"5,e\n",
+    ]
+
+    # Each chunk is valid CSV with the expected number of records.
+    frames = [
+        polars.read_csv(
+            chunk, has_header=False, schema={"id": polars.Int64, "s": polars.String}
+        )
+        for chunk in chunks
+    ]
+    assert [frame.height for frame in frames] == [2, 2, 1]
+    assert frames[0]["s"][1] == 'multi\nline, with "quotes"'
+
+
+def test_csv_record_splitter_fast_path(tmp_path):
+    # Without quotes every line break ends a record.
+    data = b"".join(f"{ii},{ii * 2}\n".encode() for ii in range(10))
+
+    chunks = _split(tmp_path, [data[:13], data[13:]], chunk_size=4)
+
+    assert [chunk.count(b"\n") for chunk in chunks] == [4, 4, 2]
+    assert b"".join(chunks) == data
+
+
+def test_csv_record_splitter_exact_multiple(tmp_path):
+    chunks = _split(tmp_path, [b"1\n2\n3\n4\n"], chunk_size=2)
+
+    # No empty trailing file.
+    assert chunks == [b"1\n2\n", b"3\n4\n"]
+
+
+def test_csv_record_splitter_unterminated_quote(tmp_path):
+    with pytest.raises(ValueError, match="quoted CSV field"):
+        _split(tmp_path, [b'1,"open\n2,b\n'], chunk_size=10)
+
+
+def test_csv_record_splitter_invalid_chunk_size(tmp_path):
+    with pytest.raises(ValueError, match="positive"):
+        _CSVRecordSplitter(tmp_path, "table", 0)
 
 
 @pytest.fixture

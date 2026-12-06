@@ -12,12 +12,10 @@ import datetime
 import multiprocessing
 import pathlib
 import re
-import subprocess
-import sys
 import time
 from functools import partial
 
-from typing import Literal, NamedTuple
+from typing import BinaryIO, Literal, NamedTuple
 
 import polars
 import psycopg
@@ -956,6 +954,132 @@ def download_table_from_db(
     return
 
 
+class _CSVRecordSplitter:
+    """Splits a stream of CSV data into files with at most ``chunk_size`` records.
+
+    A CSV record can span several lines if a quoted field contains line breaks. A
+    line ends a record only if the number of quotes seen so far in the record is
+    even (escaped quotes are doubled, so they do not change the parity). Records are
+    never split between two files.
+
+    The files are named ``<table_name>_NNNN.csv``, starting at ``0001``.
+
+    Parameters
+    ----------
+    output_path
+        The directory where the CSV files are written.
+    table_name
+        The prefix of the CSV files.
+    chunk_size
+        The maximum number of records in each file.
+
+    """
+
+    def __init__(self, output_path: pathlib.Path, table_name: str, chunk_size: int):
+        if chunk_size < 1:
+            raise ValueError("chunk_size must be a positive integer.")
+
+        self.output_path = pathlib.Path(output_path)
+        self.table_name = table_name
+        self.chunk_size = chunk_size
+
+        self.n_files = 0
+        self.n_records = 0
+
+        self._file: BinaryIO | None = None
+        self._records_in_file = 0
+        self._in_quotes = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        # Do not hide an exception raised while writing.
+        self.close(check=exc_type is None)
+        return False
+
+    def _open_next(self) -> BinaryIO:
+        self.n_files += 1
+        path = self.output_path / f"{self.table_name}_{self.n_files:04d}.csv"
+        self._file = open(path, "wb")
+        self._records_in_file = 0
+        return self._file
+
+    def close(self, check: bool = True):
+        """Closes the current file.
+
+        If ``check``, raises an error if the data ended inside a quoted field.
+
+        """
+
+        if self._file is not None:
+            self._file.close()
+            self._file = None
+
+        if check and self._in_quotes:
+            raise ValueError("Unexpected end of data in a quoted CSV field.")
+
+    def write(self, data: bytes):
+        """Writes a block of CSV data, which can end in the middle of a record."""
+
+        pos = 0
+        size = len(data)
+
+        while pos < size:
+            file_ = self._file or self._open_next()
+
+            remaining = self.chunk_size - self._records_in_file
+            end, n_found = self._find_record_ends(data, pos, remaining)
+
+            file_.write(data[pos:end])
+            self._records_in_file += n_found
+            self.n_records += n_found
+            pos = end
+
+            if self._records_in_file >= self.chunk_size:
+                file_.close()
+                self._file = None
+
+    def _find_record_ends(self, data: bytes, pos: int, max_records: int):
+        """Finds the end of up to ``max_records`` records in ``data`` from ``pos``.
+
+        Returns the position after the last record end found (or the end of the
+        data if fewer records end in it) and the number of records found.
+
+        """
+
+        # Fast path: outside a quoted field and no quotes in the rest of the block,
+        # every line break ends a record.
+        if not self._in_quotes and data.find(b'"', pos) == -1:
+            n_lines = data.count(b"\n", pos)
+            if n_lines < max_records:
+                return len(data), n_lines
+
+            end = pos
+            for _ in range(max_records):
+                end = data.index(b"\n", end) + 1
+            return end, max_records
+
+        n_found = 0
+        while n_found < max_records:
+            newline = data.find(b"\n", pos)
+            if newline == -1:
+                # The rest of the block is part of a record that continues in the
+                # next block.
+                if data.count(b'"', pos) % 2 == 1:
+                    self._in_quotes = not self._in_quotes
+                return len(data), n_found
+
+            if data.count(b'"', pos, newline) % 2 == 1:
+                self._in_quotes = not self._in_quotes
+
+            pos = newline + 1
+            if not self._in_quotes:
+                n_found += 1
+
+        return pos, n_found
+
+
 def _download_table_using_copy(
     console: Console,
     database_uri: str,
@@ -968,8 +1092,9 @@ def _download_table_using_copy(
 
     This method should be preferred for very large tables where the combination
     of SELECT and OFFSET is inefficient. Instead, we stream the entire table using
-    COPY and use the ``split`` command to divide the data into manageable chunks.
-    This produces intermediate CSV files which we then convert to Parquet.
+    COPY and split the data into chunks of at most ``chunk_size`` records (see
+    `._CSVRecordSplitter`). This produces intermediate CSV files which we then
+    convert to Parquet.
 
     """
 
@@ -1027,59 +1152,9 @@ def _download_table_using_copy(
                     file_.write(data)
 
         else:
-            # We pipe the results of the COPY command into the split command
-            # to create chunked CSV files.
-
-            # The macOS split command does not support the --additional-suffix option,
-            # so we prefer gsplit, which is the GNU version of split and can be
-            # installed via Homebrew.
-            split_cmd: str = "split"
-            if (
-                subprocess.run(
-                    ["which", "gsplit"],
-                    shell=True,
-                    capture_output=True,
-                ).returncode
-                == 0
-            ):
-                split_cmd = "gsplit"
-
-            if split_cmd == "gsplit" or sys.platform != "darwin":
-                split_command = (
-                    f"{split_cmd} --numeric-suffixes=1 -a 4 "
-                    f"-l {chunk_size} --additional-suffix=.csv - "
-                    f"{output_path / f'{table_name}_'}"
-                )
-
-                split_process = subprocess.Popen(
-                    split_command,
-                    shell=True,
-                    stdin=subprocess.PIPE,
-                )
-                assert split_process.stdin is not None
-
-                needs_rename = False
-            else:
-                console.print(
-                    "[yellow][!][/] Use of the macOS split command is not fully "
-                    "supported. Consider installing GNU split via Homebrew "
-                    "(brew install coreutils)."
-                )
-
-                # Run split without --additional-suffix and rename the files afterwards.
-                split_command = (
-                    f"split -a 4 -l {chunk_size} - {output_path / f'{table_name}_'}"
-                )
-
-                split_process = subprocess.Popen(
-                    split_command,
-                    shell=True,
-                    stdin=subprocess.PIPE,
-                )
-                assert split_process.stdin is not None
-
-                needs_rename = True
-
+            # Split the output of the COPY command into chunked CSV files of at
+            # most chunk_size records. The splitting is record-aware, so quoted
+            # fields with line breaks are never split between two files.
             copy_query = sql.SQL(
                 "COPY (SELECT {} FROM {}) TO STDOUT WITH (FORMAT CSV, HEADER FALSE);"
             ).format(
@@ -1089,33 +1164,22 @@ def _download_table_using_copy(
 
             last_check = time.time()
 
-            with psycopg.connect(database_uri) as conn, conn.cursor() as cursor:
-                with cursor.copy(copy_query) as copy:
-                    for data in copy:
-                        split_process.stdin.write(data)
+            with (
+                _CSVRecordSplitter(output_path, table_name, chunk_size) as splitter,
+                psycopg.connect(database_uri) as conn,
+                conn.cursor() as cursor,
+                cursor.copy(copy_query) as copy,
+            ):
+                for data in copy:
+                    splitter.write(bytes(data))
 
-                        # At most once a second, check how much progress we've made
-                        # and update the status.
-                        if time.time() - last_check > 1:
-                            last_check = time.time()
-                            i_chunk = len(list(output_path.glob(f"{table_name}_*")))
-                            status.update(
-                                f"COPY-ing table {schema}.{table_name} to CSV files. "
-                                f"Processing chunk {i_chunk} / {n_chunks} ..."
-                            )
-
-            split_process.stdin.close()
-            split_process.wait()
-
-            # Rename files, if needed.
-            if needs_rename:
-                rename_process = subprocess.run(
-                    'for f in {}*; do mv "$f" "$f.csv"; done'.format(f"{table_name}_"),
-                    shell=True,
-                    capture_output=True,
-                    cwd=output_path,
-                )
-                assert rename_process.returncode == 0, "Failed to rename split chunks."
+                    # At most once a second, update the status.
+                    if time.time() - last_check > 1:
+                        last_check = time.time()
+                        status.update(
+                            f"COPY-ing table {schema}.{table_name} to CSV files. "
+                            f"Processing chunk {splitter.n_files} / {n_chunks} ..."
+                        )
 
     console.print(
         f"[green][✔][/] Created CSV files for table [blue]{schema}.{table_name}[/] "
