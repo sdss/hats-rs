@@ -48,6 +48,7 @@ Keep changes small, correct, and consistent with the existing architecture. Pref
 
 - When asked to task, always confirm with the user if you do not receive a tag version or a semantic part to update (for example `Tag a new minor version`). The tag name should be NOT prefixed by a `v`. Update the `CHANGELOG.md` by converting the `Next release` section to the released format.
 - After tagging and pushing, bump the version to the next alpha release (e.g., from `0.2.3` bump to `0.2.4-alpha.1`). Do not add the `Next release` header in the `CHANGELOG` until the first change.
+- Every version change (release or bump) must update both `Cargo.toml` and `Cargo.lock` in the same commit. After editing `Cargo.toml`, run `cargo update -p hats-rs --offline` and let it finish (do not pipe its output to `head` or similar), then confirm with `git status` that `Cargo.lock` is modified before committing.
 
 ## Dependencies and tooling
 
