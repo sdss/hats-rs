@@ -10,6 +10,8 @@ Tools to convert astronomical catalogues (Parquet, FITS, CSV, and other formats 
 pip install hats-rs
 ```
 
+Wheels are only provided for Python 3.14 and 3.15. Building from source with `pip` for other versions will fail without a Rust toolchain in the path.
+
 To build from source you need a Rust toolchain and [uv](https://docs.astral.sh/uv/):
 
 ```console
