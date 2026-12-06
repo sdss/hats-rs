@@ -2,7 +2,7 @@
 
 ## Mission
 
-This repository implements tools to convert astronomical catalogues from different types of files (Parquet, FITS, CSV) to the [HATS](https://www.ivoa.net/documents/Notes/HATS/20250822/NOTE-hats-ivoa-1.0-20250822.html) format and to handle HATS collections (indices, margin caches, catalogue schemas), with a high-performance Rust core and a Python interface. The cross-matching engine and database loading tools live in the separate, Rust-only `xmatch-rs` project.
+This repository implements tools to convert astronomical catalogues from different types of files (Parquet, FITS, CSV) to the [HATS](https://www.ivoa.net/documents/Notes/HATS/20250822/NOTE-hats-ivoa-1.0-20250822.html) format and to handle HATS collections (indices, margin caches, catalogue schemas, loading them into PostgreSQL), with a high-performance Rust core and a Python interface. The cross-matching engine and the tools to load cross-match products into the database live in the separate, Rust-only `xmatch-rs` project.
 
 Overall, user-facing functionality is provided through the Python interface and CLI, while performance-critical operations are handled by the Rust core.
 
@@ -15,6 +15,7 @@ Keep changes small, correct, and consistent with the existing architecture. Pref
 - `python/hats_rs/convert/` — Tools to convert from different file formats (Parquet, FITS, CSV) to Parquet.
 - `python/hats_rs/hats/` — Tools and utilities related to the HATS format, including converting datasets to HATS collections.
 - `python/hats_rs/schema/` — Catalogue schema models, validation, and generation.
+- `python/hats_rs/database.py` — Loading HATS collections into PostgreSQL.
 - `python/hats_rs/cli.py` — Command-line interface for interacting with the package.
 - `tests/` — regression tests for Python-facing functionality.
 - `docs/sphinx/` — Sphinx documentation.

@@ -447,6 +447,98 @@ def create_margin(
     )
 
 
+@hats_rs_cli.command("load-hats")
+@cloup.argument(
+    "DATABASE_URI",
+    type=str,
+    help="URI of the database to load the HATS collection into.",
+)
+@cloup.argument(
+    "COLLECTION_PATH",
+    type=cloup.Path(exists=True, path_type=pathlib.Path, file_okay=False),
+    help="Path to the HATS collection directory.",
+)
+@cloup.option(
+    "--table",
+    type=str,
+    required=False,
+    help="Name of the table. Defaults to the table name in the catalogue schema.",
+)
+@cloup.option(
+    "--schema",
+    type=str,
+    required=False,
+    help="Database schema. Defaults to the database schema in the catalogue schema.",
+)
+@cloup.option(
+    "--create-table/--no-create-table",
+    default=True,
+    help="Whether to create the table if it does not exist.",
+)
+@cloup.option(
+    "--create-primary-key/--no-create-primary-key",
+    default=True,
+    help="Whether to create the primary key on the loaded table.",
+)
+@cloup.option(
+    "--create-indices/--no-create-indices",
+    default=True,
+    help="Whether to create the indices defined in the catalogue schema.",
+)
+@cloup.option(
+    "--hats-columns/--no-hats-columns",
+    default=True,
+    help="Whether to load the healpix_29 and hats_* columns.",
+)
+@cloup.option(
+    "--n-workers",
+    "-w",
+    type=int,
+    default=None,
+    help="Number of worker processes to use.",
+)
+@cloup.option(
+    "--quiet",
+    "-q",
+    is_flag=True,
+    default=False,
+    help="Suppress logging output.",
+)
+def load_hats(
+    database_uri: str,
+    collection_path: pathlib.Path,
+    table: str | None = None,
+    schema: str | None = None,
+    create_table: bool = True,
+    create_primary_key: bool = True,
+    create_indices: bool = True,
+    hats_columns: bool = True,
+    n_workers: int | None = None,
+    quiet: bool = False,
+):
+    """Loads the object catalogue of a HATS collection into the database.
+
+    Requires the 'db' extra (pip install hats-rs[db]).
+
+    """
+
+    from hats_rs.database import write_hats_dataset_to_database
+    from hats_rs.hats import HATS
+
+    write_hats_dataset_to_database(
+        HATS(collection_path),
+        database_uri=database_uri,
+        table_name=table,
+        schema=schema,
+        load_hats_columns=hats_columns,
+        create_table=create_table,
+        create_primary_key=create_primary_key,
+        create_indices=create_indices,
+        n_workers=n_workers,
+        quiet=quiet,
+    )
+
+
 @hats_rs_cli.group(
     "schema",
     cls=NaturalOrderGroup,

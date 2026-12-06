@@ -7,4 +7,4 @@ This document records the main changes to the `hats-rs` code.
 ### 🚀 New
 
 * Initial release. The HATS conversion and handling tools (`convert`, `create-index`, `create-margin`, and the catalogue schema tools) were split from `xmatch-rs` 0.1.0. The Python package is now `hats_rs` and the command line interface is `hats-rs`, with the HATS commands at the top level (e.g., `hats-rs convert` instead of `xmatch-rs hats convert`).
-* `HATS.write_to_database()` was removed. Use `xmatch-rs database load-hats` to load a HATS collection into the database.
+* Loading a HATS collection into the database moved here from `xmatch-rs database load-hats`: use `hats-rs load-hats` or `HATS.write_to_database()`, with the new `db` extra (`pip install hats-rs[db]`). The table is created from the columns of the Parquet files in the collection, renamed to the `database_name` of the schema columns, so that it includes the `healpix_29` and `hats_*` columns (use `--no-hats-columns` to skip them).

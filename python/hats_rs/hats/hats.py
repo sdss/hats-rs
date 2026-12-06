@@ -854,6 +854,41 @@ class HATS:
 
         return healpix_map
 
+    def write_to_database(
+        self,
+        database_uri: str,
+        show_progress: bool = True,
+        n_workers: int | None = 4,
+        **kwargs,
+    ) -> None:
+        """Loads the object catalogue into a database.
+
+        Requires the ``db`` extra (``pip install hats-rs[db]``).
+
+        Parameters
+        ----------
+        database_uri
+            The URI of the database to load into.
+        show_progress
+            Whether to show a progress bar while loading the data.
+        n_workers
+            The number of worker processes to use.
+        kwargs
+            Additional keyword arguments to pass to
+            :obj:`~hats_rs.database.write_hats_dataset_to_database`.
+
+        """
+
+        from hats_rs.database import write_hats_dataset_to_database
+
+        write_hats_dataset_to_database(
+            self,
+            database_uri=database_uri,
+            show_progress=show_progress,
+            n_workers=n_workers,
+            **kwargs,
+        )
+
     def read_partition_info(self, product: str = "object") -> polars.DataFrame:
         """Reads the partition info file for a given product."""
 
