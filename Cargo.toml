@@ -8,11 +8,23 @@ edition = "2024"
 name = "hats_rs"
 crate-type = ["cdylib"]
 
-# [profile.dev]
-# opt-level = 1
+[features]
+performant = ["polars/performant"]
 
-# [profile.dev.package."*"]
-# opt-level = 3
+[profile.release]
+strip = true        # Automatically strip symbols and debug info from the binary
+
+[profile.dev]
+debug = "line-tables-only" # Much smaller than default `debug = true`
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.optimised]
+inherits = "release"
+opt-level = "s"
+lto = true          # Enable Link Time Optimization to remove dead code across crates
+codegen-units = 1   # Allow maximum cross-crate optimization (increases compile time)
 
 [dependencies]
 anyhow = "1"
