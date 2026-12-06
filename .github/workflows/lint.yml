@@ -36,3 +36,10 @@ jobs:
           uv tool install ruff
           ruff check python/ tests/
           ruff format --check python/ tests/
+
+      # The project is not installed (package = false) and the Rust extension has
+      # .pyi stubs, so ty only needs the Python dependencies, not a Rust build.
+      - name: Type check with ty
+        run: |
+          uv sync --locked --all-extras
+          uv run --no-sync ty check

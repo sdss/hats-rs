@@ -39,6 +39,7 @@ This project is configured for modern Python and Rust tooling:
 - Rust: standard project toolchain via Cargo
 - Python package management: `uv` is the preferred workflow for dev/test commands
 - Linting: `ruff`
+- Type checking: `ty`
 - Testing: `pytest`
 - Build for Python bindings: `maturin`
 
@@ -48,6 +49,7 @@ Run the smallest relevant validation for the scope of the change. Typical comman
 
 - `uv run pytest`
 - `uv run ruff check .`
+- `uv run ty check` (needs the optional extras installed, e.g. `uv sync --all-extras`, so that imports such as `psycopg` resolve)
 - `cargo test`
 - `uv run maturin develop` when the Rust/Python extension needs to be rebuilt locally
 - `uv run sphinx-build -b html docs/sphinx docs/sphinx/_build/html` for documentation changes
@@ -55,6 +57,7 @@ Run the smallest relevant validation for the scope of the change. Typical comman
 ## Before finishing
 
 - Verify the relevant checks pass before claiming completion.
+- Always run `uv run ty check` after changing Python code (including tests) and fix the reported problems. When a diagnostic cannot reasonably be fixed (e.g. a false positive or a deliberate duck-typed stand-in in a test), silence it on that line with `# ty: ignore[<rule>]` plus a short comment explaining why. Do not leave ty errors unaddressed.
 - If the change touches both Rust and Python surfaces, run the appropriate Rust and Python validation.
 - Summarise the verification commands and outcomes in the final response.
 - Keep commit messages and PR summaries focused on the behaviour that changed.

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import types
 
+from typing import TYPE_CHECKING, cast
+
 import numpy
 import polars
 import pytest
@@ -29,12 +31,17 @@ from hats_rs.schema import Schema
 from .conftest import make_schema
 
 
-def _pm_hats(df: polars.DataFrame, **schema_kwargs) -> types.SimpleNamespace:
+if TYPE_CHECKING:
+    from hats_rs import HATS
+
+
+def _pm_hats(df: polars.DataFrame, **schema_kwargs) -> HATS:
     """Returns a minimal object with the HATS interface used for proper motions."""
 
     schema = Schema(make_schema("pm", df, "id", pm=True, **schema_kwargs))
 
-    return types.SimpleNamespace(schema=schema, get_as_lazyframe=df.lazy)
+    # Duck-typed stand-in for HATS; only the attributes used are provided.
+    return cast("HATS", types.SimpleNamespace(schema=schema, get_as_lazyframe=df.lazy))
 
 
 @pytest.fixture
