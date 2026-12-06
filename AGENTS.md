@@ -31,6 +31,24 @@ Keep changes small, correct, and consistent with the existing architecture. Pref
 - Add or update tests for any bug fix or feature change that affects runtime behaviour.
 - Match the surrounding style and naming conventions of the file being edited.
 
+### Maintaining the CHANGELOG.md file
+
+- The CHANGELOG file is a Markdown file in which the second level header is the release version, in the format `## <tag-without-v> - <release-date>`. Possible subsections are:
+  - `### 🚀 New` for new features.
+  - `### ✨ Improved` for improvements on existing features.
+  - `### 🔧 Fixed` for bug fixes.
+  - `### 💥 Breaking changes` for breaking changes.
+  - `### ⚙️ Engineering` for behind-the-scenes changes that do not affect the user (packaging, linting, build system, etc.)
+- Changes to the currently untagged version go under `## Next release`.
+- When opening a PR for a change, the change must be preceded by a link to the PR in the format `- #<PR-number>: <text describing the change>`.
+- Keep items with PR numbers on top and ordered by PR.
+- Always keep the Markdown files properly formatted and linted.
+
+### Tagging
+
+- When asked to task, always confirm with the user if you do not receive a tag version or a semantic part to update (for example `Tag a new minor version`). The tag name should be NOT prefixed by a `v`. Update the `CHANGELOG.md` by converting the `Next release` section to the released format.
+- After tagging and pushing, bump the version to the next alpha release (e.g., from `0.2.3` bump to `0.2.4-alpha.1`). Do not add the `Next release` header in the `CHANGELOG` until the first change.
+
 ## Dependencies and tooling
 
 This project is configured for modern Python and Rust tooling:
