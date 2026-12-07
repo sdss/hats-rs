@@ -11,5 +11,6 @@ pub mod margin;
 pub mod rechunk;
 pub mod repartition;
 pub mod tools;
+pub mod update;
 
 pub(crate) mod path_providers;

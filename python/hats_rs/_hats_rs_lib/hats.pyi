@@ -148,6 +148,7 @@ def create_margin_cache(
     overwrite: bool,
     n_workers: int | None,
     progress_file: str | pathlib.Path | None,
+    pixels: list[tuple[int, int]] | None = None,
 ):
     """Creates a margin cache in a HATS collection.
 
@@ -174,6 +175,109 @@ def create_margin_cache(
         and includes keys ``n_pixels_to_process``, ``n_pixels_completed``, and
         ``complete`, and can be used to monitor and display the progress of the
         operation.
+    pixels
+        If provided, only the margin cache for these ``(Norder, Npix)`` pixels is
+        recreated. The existing margin cache is kept (``overwrite`` is ignored) and
+        the margin data for each of the pixels is replaced.
+
+    """
+    ...
+
+def patch_index(
+    collection_path: str | pathlib.Path,
+    index_name: str,
+    index_column: str,
+    extra_columns: list[str] | None,
+    remove_pixels: list[tuple[int, int]],
+    add_pixels: list[tuple[int, int]],
+    max_rows_per_file: int | None,
+    max_kilobytes_per_file: int | None,
+) -> None:
+    """Patches the entries of an existing HATS index for a set of pixels.
+
+    Parameters
+    ----------
+    collection_path
+        The path to the HATS collection.
+    index_name
+        The name of the index to patch.
+    index_column
+        The column in the object catalogue used for the index.
+    extra_columns
+        The additional columns included in the index.
+    remove_pixels
+        ``(Norder, Npix)`` pixels whose index entries are deleted. Index files left
+        empty are removed.
+    add_pixels
+        ``(Norder, Npix)`` pixels in the object catalogue for which index entries
+        are added to new index files. The new entries are cast to the schema of the
+        existing index files.
+    max_rows_per_file
+        The maximum number of rows per new index file.
+    max_kilobytes_per_file
+        The maximum size of each new index file in kilobytes.
+
+    """
+    ...
+
+def assign_pixels(
+    staging_path: str | pathlib.Path,
+    dataset_path: str | pathlib.Path,
+    output_path: str | pathlib.Path,
+    ref_order: int,
+    min_order: int,
+    columns: list[str] | None,
+) -> None:
+    """Assigns the rows in a staging directory to the pixels of a HATS dataset.
+
+    Each row is assigned to the pixel of the dataset partition that contains it or,
+    if no pixel contains it, to the lowest order pixel (not lower than ``min_order``)
+    that does not overlap any existing pixel. The rows are written to ``output_path``
+    following the HATS directory structure.
+
+    Parameters
+    ----------
+    staging_path
+        The path to the Parquet files with the new rows. They must include the
+        ``_healpix_<ref_order>`` column.
+    dataset_path
+        The path to the HATS object dataset.
+    output_path
+        The path where the partitioned rows will be written.
+    ref_order
+        The reference HEALPix order.
+    min_order
+        The minimum order for new pixels.
+    columns
+        If provided, the columns to write, in that order.
+
+    """
+    ...
+
+def get_neighbours(
+    dataset_path: str | pathlib.Path,
+    norder: int,
+    npix: int,
+    include_centre: bool,
+) -> list[tuple[int, int]]:
+    """Returns the pixels of a HATS dataset that neighbour a pixel.
+
+    Parameters
+    ----------
+    dataset_path
+        The path to the HATS dataset.
+    norder
+        The order of the pixel.
+    npix
+        The pixel number.
+    include_centre
+        Whether to include the pixels of the dataset that overlap the pixel itself.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        The ``(Norder, Npix)`` pixels of the dataset, at any order, that intersect
+        the neighbours of the pixel.
 
     """
     ...

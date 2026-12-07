@@ -4,6 +4,15 @@ This document records the main changes to the `hats-rs` code.
 
 ## Next release
 
+### 🚀 New
+
+* #4: Added `HATS.update()` and the `hats-rs update` command to add new rows from Parquet files to an existing collection. The new rows are assigned to the existing pixels of the object catalogue (rows in regions without data go to new pixels that do not overlap the existing ones), pixels that grow over the maximum size are split, and only the affected index entries and margin cache pixels are recreated. Rows with a primary key already in the collection raise an error unless `on_duplicate="skip"` is used. Interrupted updates can be resumed by running the update again with the same files.
+* #4: The conversion now stores `max_rows_per_pixel`, `max_kilobytes_per_pixel`, and `max_order` in `_convert.yaml`, so that updates use the same limits.
+
+### 🔧 Fixed
+
+* #4: Converting a catalogue with `create_primary_key: true` in the schema and rechunking enabled (the default) failed because the rechunk phase, which sorts by the primary key, ran before the primary key was created. The primary key is now added before rechunking.
+
 ### ⚙️ Engineering
 
 * #3: Removed the unused `chrono` and `numpy` Rust dependencies and the unused `row_hash`, `strings`, `trigonometry`, `semi_anti_join`, and `is_in` Polars features, left over from the cross-matching code that moved to `xmatch-rs`.

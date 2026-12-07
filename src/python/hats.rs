@@ -96,6 +96,56 @@ pub(crate) mod py_hats {
         Ok(())
     }
 
+    #[pyfunction(name = "patch_index")]
+    pub(crate) fn hats_patch_index(
+        collection_path: PathBuf,
+        index_name: &str,
+        index_column: &str,
+        extra_columns: Option<Vec<String>>,
+        remove_pixels: Vec<(u8, u64)>,
+        add_pixels: Vec<(u8, u64)>,
+        max_rows_per_file: Option<usize>,
+        max_kilobytes_per_file: Option<u64>,
+    ) -> Result<()> {
+        let def_opts = hats::index::HATSCreateIndexOptions::default();
+
+        let options = hats::index::HATSCreateIndexOptions {
+            max_rows_per_file: max_rows_per_file.unwrap_or(def_opts.max_rows_per_file),
+            max_kilobytes_per_file: max_kilobytes_per_file
+                .unwrap_or(def_opts.max_kilobytes_per_file),
+            ..def_opts
+        };
+
+        hats::index::patch_hats_index(
+            collection_path,
+            index_name,
+            index_column,
+            extra_columns,
+            remove_pixels,
+            add_pixels,
+            options,
+        )
+    }
+
+    #[pyfunction(name = "assign_pixels")]
+    pub(crate) fn hats_assign_pixels(
+        staging_path: PathBuf,
+        dataset_path: PathBuf,
+        output_path: PathBuf,
+        ref_order: u8,
+        min_order: u8,
+        columns: Option<Vec<String>>,
+    ) -> Result<()> {
+        hats::update::assign_pixels(
+            staging_path,
+            dataset_path,
+            output_path,
+            ref_order,
+            min_order,
+            columns,
+        )
+    }
+
     #[pyfunction(name = "get_neighbours")]
     pub(crate) fn hats_get_neighbours(
         dataset_path: PathBuf,
@@ -108,6 +158,15 @@ pub(crate) mod py_hats {
     }
 
     #[pyfunction(name = "create_margin_cache")]
+    #[pyo3(signature = (
+        collection_path,
+        margin_name,
+        buffer,
+        overwrite,
+        n_workers,
+        progress_file,
+        pixels=None
+    ))]
     pub(crate) fn hats_create_margin_cache(
         collection_path: PathBuf,
         margin_name: &str,
@@ -115,11 +174,13 @@ pub(crate) mod py_hats {
         overwrite: bool,
         n_workers: Option<usize>,
         progress_file: Option<PathBuf>,
+        pixels: Option<Vec<(u8, u64)>>,
     ) -> Result<()> {
         let options = hats::margin::MarginCacheOptions {
             n_workers,
             progress_file,
             overwrite,
+            pixels,
         };
 
         hats::margin::create_margin_cache(&collection_path, margin_name, buffer, options)

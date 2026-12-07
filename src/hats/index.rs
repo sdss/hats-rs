@@ -280,6 +280,233 @@ fn _create_hats_index_full(
     Ok(())
 }
 
+/// Patches the entries of an existing HATS index for a set of pixels.
+///
+/// Entries that point to any of the `remove_pixels` are deleted from the index files (files
+/// left empty are removed) and new entries for all the rows in the `add_pixels` of the object
+/// catalogue are written to new files in the index directory. The new entries are cast to the
+/// schema of the existing index files.
+///
+/// # Arguments
+/// * `collection_path` - Path to the HATS collection directory.
+/// * `index_name` - Name of the index to patch.
+/// * `index_column` - Column in the object catalogue used for the index.
+/// * `extra_columns` - Additional columns included in the index.
+/// * `remove_pixels` - `(Norder, Npix)` pixels whose index entries are deleted.
+/// * `add_pixels` - `(Norder, Npix)` pixels in the object catalogue to index.
+/// * `options` - Options for writing the new index files. Only `max_rows_per_file`
+///     and `max_kilobytes_per_file` are used.
+///
+pub fn patch_hats_index(
+    collection_path: PathBuf,
+    index_name: &str,
+    index_column: &str,
+    extra_columns: Option<Vec<String>>,
+    remove_pixels: Vec<(u8, u64)>,
+    add_pixels: Vec<(u8, u64)>,
+    options: HATSCreateIndexOptions,
+) -> Result<()> {
+    let object_path = collection_path.join("object").join("dataset");
+    if !object_path.exists() {
+        bail!("Object catalogue path does not exist: {:?}", object_path);
+    }
+
+    let index_path = collection_path
+        .join(index_name)
+        .join("dataset")
+        .join("index");
+    if !index_path.exists() {
+        bail!("Index path does not exist: {:?}", index_path);
+    }
+
+    let mut index_files: Vec<PathBuf> =
+        glob::glob(&format!("{}/*.parquet", index_path.display()))?.collect::<Result<_, _>>()?;
+    index_files.sort();
+
+    // The schema of the existing index, used to cast the new entries.
+    let index_schema = if let Some(first_file) = index_files.first() {
+        Some(
+            LazyFrame::scan_parquet(
+                PlRefPath::new(first_file.to_string_lossy().as_ref()),
+                ScanArgsParquet::default(),
+            )?
+            .collect_schema()?,
+        )
+    } else {
+        None
+    };
+
+    // Remove the entries for the pixels in remove_pixels.
+    if let Some(remove_expr) = _pixels_expr(&remove_pixels) {
+        for index_file in index_files.iter() {
+            _remove_index_entries(index_file, remove_expr.clone())?;
+        }
+    }
+
+    // Add the entries for the pixels in add_pixels.
+    let mut add_pixels = add_pixels.clone();
+    add_pixels.sort();
+    add_pixels.dedup();
+
+    let extra_columns = extra_columns.unwrap_or_default();
+    let mut frames: Vec<LazyFrame> = vec![];
+
+    for (norder, npix) in add_pixels {
+        let pixel_path = crate::hats::tools::get_pixel_path(&object_path, norder, npix);
+        if !pixel_path.exists() {
+            bail!("Pixel directory does not exist: {:?}", pixel_path);
+        }
+
+        let dir = npix / 10_000 * 10_000;
+
+        let lf = LazyFrame::scan_parquet(
+            PlRefPath::new(pixel_path.to_string_lossy().as_ref()),
+            ScanArgsParquet::default(),
+        )?
+        .with_columns(vec![
+            lit(norder as i64).alias("Norder"),
+            lit(dir as i64).alias("Dir"),
+            lit(npix as i64).alias("Npix"),
+        ])
+        .group_by([col("Norder"), col("Dir"), col("Npix"), col(index_column)])
+        .agg(
+            extra_columns
+                .iter()
+                .map(|col_name| col(col_name).first().alias(col_name))
+                .collect::<Vec<_>>(),
+        );
+
+        frames.push(lf);
+    }
+
+    if frames.is_empty() {
+        return Ok(());
+    }
+
+    let lf = concat(frames, Default::default())?;
+
+    // Cast the new entries to the schema of the existing index.
+    let lf = if let Some(index_schema) = index_schema {
+        lf.select(
+            index_schema
+                .iter()
+                .map(|(name, dtype)| col(name.clone()).cast(dtype.clone()))
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        lf
+    };
+
+    _sink_index_lf(lf, &index_path, &options, "uuid")?;
+
+    Ok(())
+}
+
+/// Returns an expression that is true for rows whose `Norder` and `Npix` are in `pixels`.
+fn _pixels_expr(pixels: &[(u8, u64)]) -> Option<Expr> {
+    // Group the pixels by order so that the check is one expression per order.
+    let mut by_order: std::collections::BTreeMap<u8, std::collections::HashSet<u64>> =
+        Default::default();
+    for (norder, npix) in pixels {
+        by_order.entry(*norder).or_default().insert(*npix);
+    }
+
+    let mut expr: Option<Expr> = None;
+
+    for (norder, npix_set) in by_order {
+        let npix_set = Arc::new(npix_set);
+        let in_set = col("Npix").cast(DataType::UInt64).map(
+            move |column| {
+                let values: Vec<bool> = column
+                    .u64()?
+                    .iter()
+                    .map(|npix| npix.is_some_and(|npix| npix_set.contains(&npix)))
+                    .collect();
+                Ok(Series::new("in_set".into(), values).into_column())
+            },
+            |_, field| Ok(Field::new(field.name().clone(), DataType::Boolean)),
+        );
+
+        let order_expr = col("Norder")
+            .cast(DataType::Int64)
+            .eq(lit(norder as i64))
+            .and(in_set);
+
+        expr = Some(match expr {
+            Some(expr) => expr.or(order_expr),
+            None => order_expr,
+        });
+    }
+
+    expr
+}
+
+/// Removes the rows matching `remove_expr` from an index file.
+fn _remove_index_entries(index_file: &PathBuf, remove_expr: Expr) -> Result<()> {
+    let lf = LazyFrame::scan_parquet(
+        PlRefPath::new(index_file.to_string_lossy().as_ref()),
+        ScanArgsParquet::default(),
+    )?;
+
+    let counts = lf
+        .clone()
+        .select([
+            len().alias("n_total"),
+            remove_expr.clone().sum().alias("n_remove"),
+        ])
+        .collect()?;
+
+    let n_total = counts
+        .column("n_total")?
+        .cast(&DataType::UInt64)?
+        .u64()?
+        .get(0);
+    let n_remove = counts
+        .column("n_remove")?
+        .cast(&DataType::UInt64)?
+        .u64()?
+        .get(0);
+
+    let (n_total, n_remove) = (n_total.unwrap_or(0), n_remove.unwrap_or(0));
+
+    if n_remove == 0 {
+        return Ok(());
+    }
+
+    if n_remove == n_total {
+        std::fs::remove_file(index_file)?;
+        return Ok(());
+    }
+
+    // Write the remaining entries to a temporary file and replace the original.
+    let tmp_file = index_file.with_file_name(format!(
+        ".{}.tmp",
+        index_file.file_name().unwrap().to_string_lossy()
+    ));
+
+    lf.filter(remove_expr.not())
+        .sink(
+            SinkDestination::File {
+                target: SinkTarget::Path(PlRefPath::new(tmp_file.to_string_lossy().as_ref())),
+            },
+            FileWriteFormat::Parquet(Arc::new(ParquetWriteOptions {
+                compression: ParquetCompression::default(),
+                statistics: StatisticsOptions::default(),
+                row_group_size: None,
+                data_page_size: None,
+                key_value_metadata: None,
+                arrow_schema: None,
+                compat_level: None,
+            })),
+            UnifiedSinkArgs::default(),
+        )?
+        .collect_with_engine(Engine::Streaming)?;
+
+    std::fs::rename(&tmp_file, index_file)?;
+
+    Ok(())
+}
+
 fn _sink_index_lf(
     lf: LazyFrame,
     index_path: &PathBuf,

@@ -45,8 +45,9 @@ def create_margin_cache(
     show_progress: bool = True,
     log: SDSSLogger | None = None,
     quiet: bool = False,
+    pixels: list[tuple[int, int]] | None = None,
 ):
-    """ "Creates a margin cache for a HATS collection.
+    """Creates a margin cache for a HATS collection.
 
     Parameters
     ----------
@@ -72,6 +73,10 @@ def create_margin_cache(
     quiet
         If ``True``, suppresses logging output. Defaults to ``False``. Ignored if
         a logger is provided via the ``log`` parameter.
+    pixels
+        If provided, only the margin cache for these ``(Norder, Npix)`` pixels of the
+        object catalogue is recreated. The margin cache must already exist and
+        ``overwrite`` is ignored.
 
     """
 
@@ -81,7 +86,12 @@ def create_margin_cache(
     collection_path = pathlib.Path(collection_path)
     margin_path = collection_path / margin_name
 
-    if margin_path.exists():
+    if pixels is not None:
+        if not margin_path.exists():
+            raise FileNotFoundError(
+                f"The margin cache directory {margin_path!s} does not exist."
+            )
+    elif margin_path.exists():
         if overwrite:
             shutil.rmtree(margin_path)
         else:
@@ -89,10 +99,16 @@ def create_margin_cache(
                 f"The margin cache directory {margin_path!s} already exists."
             )
 
-    log.info(
-        f"Creating margin cache {margin_name!r} with buffer {buffer} arcsec "
-        f"for {collection_path!s}."
-    )
+    if pixels is None:
+        log.info(
+            f"Creating margin cache {margin_name!r} with buffer {buffer} arcsec "
+            f"for {collection_path!s}."
+        )
+    else:
+        log.info(
+            f"Updating margin cache {margin_name!r} with buffer {buffer} arcsec "
+            f"for {len(pixels)} pixels of {collection_path!s}."
+        )
 
     progress_file = margin_path / "_progress.json"
     progress_file.unlink(missing_ok=True)
@@ -114,6 +130,7 @@ def create_margin_cache(
                 overwrite=overwrite,
                 n_workers=n_workers,
                 progress_file=progress_file if show_progress else None,
+                pixels=pixels,
             )
 
         # Make sure the monitoring process finished.

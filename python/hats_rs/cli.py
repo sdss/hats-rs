@@ -282,6 +282,140 @@ def convert(
     )
 
 
+@hats_rs_cli.command("update")
+@cloup.argument(
+    "collection_path",
+    type=cloup.Path(exists=True, path_type=pathlib.Path, file_okay=False),
+)
+@cloup.argument(
+    "data_paths",
+    nargs=-1,
+    required=True,
+)
+@cloup.option(
+    "--on-duplicate",
+    type=cloup.Choice(["error", "skip"]),
+    default="error",
+    show_default=True,
+    help="What to do with new rows whose primary key is already in the collection "
+    "or is repeated in the new rows.",
+)
+@cloup.option(
+    "--max-rows-per-pixel",
+    type=int,
+    default=None,
+    help="Maximum number of rows per pixel. Defaults to the value used to "
+    "convert the collection.",
+)
+@cloup.option(
+    "--max-kilobytes-per-pixel",
+    type=int,
+    default=None,
+    help="Maximum number of kilobytes per pixel. Defaults to the value used to "
+    "convert the collection.",
+)
+@cloup.option(
+    "--max-order",
+    type=int,
+    default=None,
+    help="Maximum HEALPix order. Defaults to the value used to convert the collection.",
+)
+@cloup.option(
+    "--rechunk/--no-rechunk",
+    default=True,
+    help="Whether to rechunk the pixels that received new rows.",
+)
+@cloup.option(
+    "--update-indices/--no-update-indices",
+    default=True,
+    help="Whether to patch the index entries of the affected pixels.",
+)
+@cloup.option(
+    "--update-margins/--no-update-margins",
+    default=True,
+    help="Whether to recreate the margin caches of the affected pixels.",
+)
+@cloup.option(
+    "--update-density-map/--no-update-density-map",
+    default=True,
+    help="Whether to recreate the density maps.",
+)
+@cloup.option(
+    "--n-workers",
+    "-w",
+    type=int,
+    default=None,
+    help="Number of workers to use.",
+)
+@cloup.option(
+    "--show-progress/--no-show-progress",
+    default=True,
+    help="Enable/disable progress tracking.",
+)
+@cloup.option_group(
+    "Logging options",
+    cloup.option(
+        "--quiet",
+        "-q",
+        is_flag=True,
+        default=False,
+        help="Suppress logging output.",
+    ),
+    cloup.option(
+        "--verbose",
+        "-v",
+        is_flag=True,
+        default=False,
+        help="Enable verbose logging output.",
+    ),
+    constraint=cloup.constraints.mutually_exclusive,
+)
+def update(
+    collection_path: pathlib.Path,
+    data_paths: tuple[str, ...],
+    on_duplicate: Literal["error", "skip"],
+    max_rows_per_pixel: int | None,
+    max_kilobytes_per_pixel: int | None,
+    max_order: int | None,
+    rechunk: bool,
+    update_indices: bool,
+    update_margins: bool,
+    update_density_map: bool,
+    n_workers: int | None,
+    show_progress: bool,
+    quiet: bool,
+    verbose: bool,
+):
+    """Adds new rows from Parquet files to a HATS collection."""
+
+    from hats_rs.hats import HATS
+    from hats_rs.tools import get_hats_rs_logger
+
+    log = get_hats_rs_logger("hats_rs.cli.update")
+
+    if verbose:
+        log.set_level(10)
+    elif quiet:
+        log.set_level(40)
+    else:
+        log.set_level(20)
+
+    HATS(collection_path).update(
+        data_path=list(data_paths),
+        on_duplicate=on_duplicate,
+        max_rows_per_pixel=max_rows_per_pixel,
+        max_kilobytes_per_pixel=max_kilobytes_per_pixel,
+        max_order=max_order,
+        rechunk=rechunk,
+        update_indices=update_indices,
+        update_margins=update_margins,
+        update_density_map=update_density_map,
+        n_workers=n_workers,
+        show_progress=show_progress if not quiet else False,
+        log=log,
+    )
+
+
 @hats_rs_cli.command("create-index")
 @cloup.argument(
     "collection_path",
