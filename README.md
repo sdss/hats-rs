@@ -23,6 +23,7 @@ uv run maturin develop --uv --release
 
 ```console
 hats-rs convert DATA_PATH COLLECTION_PATH --schema schema.yaml
+hats-rs update COLLECTION_PATH NEW_DATA_PATH --on-duplicate error
 hats-rs create-index COLLECTION_PATH INDEX_COLUMN
 hats-rs create-margin COLLECTION_PATH BUFFER_ARCSEC
 hats-rs schema generate DATA_PATH -o schema.yaml
@@ -43,4 +44,7 @@ from hats_rs import HATS
 
 hats = HATS.convert_to_hats("data.parquet", "my_collection", schema="schema.yaml")
 lf = hats.get_as_lazyframe()
+
+# Add new rows from Parquet files to the collection.
+hats.update("new_data/*.parquet")
 ```

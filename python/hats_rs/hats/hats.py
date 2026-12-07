@@ -34,6 +34,7 @@ from hats_rs.tools import get_hats_rs_logger, resort_dataset
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from hats_rs.hats.models import UpdateRecordModel
     from hats_rs.types import APPLY_CALLBACK_T
 
 
@@ -445,6 +446,109 @@ class HATS:
             )
 
         return obj
+
+    def update(
+        self,
+        data_path: list[str | pathlib.Path] | str | pathlib.Path,
+        on_duplicate: Literal["error", "skip"] = "error",
+        max_rows_per_pixel: int | None = None,
+        max_kilobytes_per_pixel: int | None = None,
+        max_order: int | None = None,
+        rechunk: bool = True,
+        update_indices: bool = True,
+        update_margins: bool = True,
+        update_density_map: bool = True,
+        n_workers: int | None = None,
+        apply_callback: APPLY_CALLBACK_T | list[APPLY_CALLBACK_T] | None = None,
+        show_progress: bool = True,
+        log: sdsstools.logger.SDSSLogger | None = None,
+        quiet: bool = False,
+    ) -> UpdateRecordModel:
+        """Adds new rows from Parquet files to the collection.
+
+        The new rows are converted with the collection schema and assigned to the
+        existing pixels of the object catalogue. Rows in regions without data are
+        assigned to new pixels that do not overlap the existing ones. Pixels that
+        exceed the maximum size after the update are split to a higher order. The
+        entries of the indices and margin caches for the affected pixels are
+        recreated, as well as the metadata files and density maps.
+
+        The update is recorded in ``object/_update.yaml`` and can be resumed by
+        calling this method again with the same input files if it is interrupted.
+        Rows already in the collection cannot be modified.
+
+        Parameters
+        ----------
+        data_path
+            The path(s) to the Parquet files with the new rows. Can be files,
+            directories (searched recursively for ``*.parquet`` files) or glob
+            patterns. Only Parquet files are supported.
+        on_duplicate
+            What to do with new rows whose primary key is already in the collection
+            or is repeated in the new rows. With ``'error'``, an error is raised
+            and the collection is not modified. With ``'skip'``, the rows whose
+            primary key is already in the collection are skipped and, for primary
+            keys repeated in the new rows, only the first row is added. Ignored if
+            the primary key is created by the conversion.
+        max_rows_per_pixel
+            The maximum number of rows per pixel. If not provided, the value used
+            to convert the collection is used.
+        max_kilobytes_per_pixel
+            The maximum number of kilobytes per pixel. If not provided, the value
+            used to convert the collection is used.
+        max_order
+            The maximum HEALPix order. If not provided, the value used to convert
+            the collection is used.
+        rechunk
+            Whether to rechunk the pixels that received new rows, with the options
+            used to convert the collection.
+        update_indices
+            Whether to patch the index entries of the affected pixels.
+        update_margins
+            Whether to recreate the margin caches of the affected pixels.
+        update_density_map
+            Whether to recreate the density maps of the object catalogue.
+        n_workers
+            The number of workers to use when splitting pixels and creating the
+            margin caches.
+        apply_callback
+            A callback function or list of callback functions to apply to the new
+            rows before adding them. Each callback should take a Polars LazyFrame
+            as input and return a modified LazyFrame.
+        show_progress
+            Whether to show progress bars.
+        log
+            An optional logger to use for logging the update.
+        quiet
+            If ``True``, suppresses logging output. Ignored if a logger is provided.
+
+        Returns
+        -------
+        UpdateRecordModel
+            A record of the update, also appended to the ``updates`` list in
+            ``object/_convert.yaml``.
+
+        """
+
+        from hats_rs.hats.update import update_hats_collection
+
+        return update_hats_collection(
+            self,
+            data_path,
+            on_duplicate=on_duplicate,
+            max_rows_per_pixel=max_rows_per_pixel,
+            max_kilobytes_per_pixel=max_kilobytes_per_pixel,
+            max_order=max_order,
+            rechunk=rechunk,
+            update_indices=update_indices,
+            update_margins=update_margins,
+            update_density_map=update_density_map,
+            n_workers=n_workers,
+            apply_callback=apply_callback,
+            show_progress=show_progress,
+            log=log,
+            quiet=quiet,
+        )
 
     def rechunk(
         self,

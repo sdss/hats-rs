@@ -31,6 +31,12 @@ pub struct MarginCacheOptions {
     pub overwrite: bool,
     /// Progress file path. If `Some`, it will write progress information to this file as JSON.
     pub progress_file: Option<PathBuf>,
+    /// If `Some`, only the margin cache for these `(Norder, Npix)` pixels is (re)created.
+    ///
+    /// The existing margin cache directory is kept (and `overwrite` is ignored) and the
+    /// margin data for each of the pixels is deleted before being recreated. If `None`,
+    /// the margin cache is created for all the pixels in the object catalogue.
+    pub pixels: Option<Vec<(u8, u64)>>,
 }
 
 impl Default for MarginCacheOptions {
@@ -40,6 +46,7 @@ impl Default for MarginCacheOptions {
             n_workers: None,
             overwrite: false,
             progress_file: None,
+            pixels: None,
         }
     }
 }
@@ -85,7 +92,16 @@ pub fn create_margin_cache(
 
     // Check path to margin cache.
     let margin_cache_path = collection_path.join(margin_name);
-    if margin_cache_path.exists() {
+    if options.pixels.is_some() {
+        // Only some pixels are recreated. Remove the existing margin data for those pixels.
+        for (norder, npix) in options.pixels.as_ref().unwrap() {
+            let margin_pixel_path =
+                hats_tools::get_pixel_path(&margin_cache_path.join("dataset"), *norder, *npix);
+            if margin_pixel_path.exists() {
+                std::fs::remove_dir_all(&margin_pixel_path)?;
+            }
+        }
+    } else if margin_cache_path.exists() {
         if options.overwrite {
             std::fs::remove_dir_all(&margin_cache_path)?;
         } else {
@@ -101,8 +117,18 @@ pub fn create_margin_cache(
     let object_dataset = hats_tools::get_dataset_directory(&collection_path.join("object"))?;
     let partition_info = PartitionInfo::from_dataset(&object_dataset, true)?;
 
-    // Create an iterator over the rows of the partition (i.e., the pixels to process).
-    let pixels_iter = partition_info.clone().into_iter();
+    // The pixels to process: either the requested subset or all the pixels in the partition.
+    let pixels: Vec<(u8, u64)> = if let Some(pixels) = options.pixels {
+        for (norder, npix) in pixels.iter() {
+            if !partition_info.contains(*norder, *npix)? {
+                bail!("Pixel ({norder}, {npix}) is not in the object catalogue partition.");
+            }
+        }
+        pixels
+    } else {
+        partition_info.clone().into_iter().collect()
+    };
+    let n_pixels = pixels.len();
 
     // If there is a progress file configured, write the initial progress information
     // with the list of pixels to process.
@@ -117,12 +143,10 @@ pub fn create_margin_cache(
                 .unwrap(),
         ));
 
-        let pixels = partition_info.get();
-
         let progress = HATSRepartitionProgress {
-            n_pixels_to_process: pixels.height(),
+            n_pixels_to_process: n_pixels,
             n_pixels_completed: 0,
-            complete: pixels.height() == 0,
+            complete: n_pixels == 0,
         };
 
         serde_json::to_writer(&*progress_file.lock().unwrap(), &progress).unwrap();
@@ -143,7 +167,10 @@ pub fn create_margin_cache(
     pool.install(|| {
         use rayon::prelude::*;
 
-        pixels_iter.par_bridge().for_each(|row| {
+        // Keep par_bridge. With into_par_iter, a worker waiting inside Polars while it holds
+        // the dataset partition cache lock can steal another pixel job that waits for the
+        // same lock, which deadlocks.
+        pixels.into_iter().par_bridge().for_each(|row| {
             let (norder, npix) = row;
             let progress_file_clone = progress_file.clone();
 

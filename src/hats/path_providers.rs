@@ -35,6 +35,32 @@ pub(crate) fn path_provider_uuid_pixel(
     return Ok(pl_fp::FileProviderReturn::Path(path));
 }
 
+/// Provides a partitioned output file path for parquet sink writes partitioned by
+/// the `Norder` and `Npix` keys (in that order), following the HATS directory structure
+/// `Norder=<norder>/Dir=<dir>/Npix=<npix>/<uuid>-upd.parquet`.
+pub(crate) fn path_provider_uuid_norder_pixel(
+    args: pl_fp::FileProviderArgs,
+) -> Result<pl_fp::FileProviderReturn, polars::error::PolarsError> {
+    // args.partition_keys is a dataframe with one row and two columns: Norder and Npix.
+    let partition_keys = &*args.partition_keys;
+    let row = partition_keys.get(0).unwrap();
+
+    let norder = row.get(0).unwrap().try_extract::<i64>()?;
+    let pixel = row.get(1).unwrap().try_extract::<i64>()?;
+
+    // Calculate the Dir= directory based on the pixel index.
+    let dir = pixel / 10_000i64 * 10_000i64;
+
+    let uuid_part = uuid::Uuid::new_v4().simple().to_string();
+
+    let path = format!(
+        "Norder={}/Dir={}/Npix={}/{}-upd-{:02}.parquet",
+        norder, dir, pixel, uuid_part, args.index_in_partition
+    );
+
+    return Ok(pl_fp::FileProviderReturn::Path(path));
+}
+
 /// Generates a path with an UUID base file name.
 pub(crate) fn path_provider_uuid(
     args: pl_fp::FileProviderArgs,

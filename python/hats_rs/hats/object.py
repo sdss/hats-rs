@@ -237,8 +237,26 @@ def convert_to_hats_object_catalogue(
             object_path=object_path,
             complete=False,
             reference_order=reference_order,
+            max_rows_per_pixel=max_rows_per_pixel,
+            max_kilobytes_per_pixel=max_kilobytes_per_pixel,
+            max_order=max_order,
             phases=[healpix_min_order_model],
         )
+
+        # Check if we need to add a primary key. We cannot generally do this during
+        # the initial conversion because it's parallelised and there is no good
+        # way to ensure that the primary key values are unique across the different
+        # processes. The primary key must be added before rechunking, which sorts
+        # by it. Re-partitioning phases are inserted before both.
+        primary_key = schema.model.primary_key
+        source_columns = schema.get_columns(only_source_columns=True)
+        if primary_key not in source_columns:
+            if schema.model.create_primary_key:
+                convert_model.add_phase(
+                    name="add_primary_key",
+                    type="add_primary_key",
+                    description="Add primary key column.",
+                )
 
         if rechunk:
             # Check if we have already rechunked the data.
@@ -256,20 +274,6 @@ def convert_to_hats_object_catalogue(
                     else None,
                 )
             )
-
-        # Check if we need to add a primary key. We cannot generally do this during
-        # the initial conversion because it's parallelised and there is no good
-        # way to ensure that the primary key values are unique across the different
-        # processes.
-        primary_key = schema.model.primary_key
-        source_columns = schema.get_columns(only_source_columns=True)
-        if primary_key not in source_columns:
-            if schema.model.create_primary_key:
-                convert_model.add_phase(
-                    name="add_primary_key",
-                    type="add_primary_key",
-                    description="Add primary key column.",
-                )
 
     convert_model.write()
 
@@ -958,14 +962,30 @@ def add_repartitioning_phase(
     return phase
 
 
-def add_sequential_primary_key(path: pathlib.Path, primary_key_column: str) -> None:
-    """Adds a sequential primary key column to the dataset."""
+def add_sequential_primary_key(
+    path: pathlib.Path,
+    primary_key_column: str,
+    start: int = 1,
+) -> None:
+    """Adds a sequential primary key column to the dataset.
+
+    Parameters
+    ----------
+    path
+        The path to the directory with the Parquet files. The files are processed
+        in sorted order.
+    primary_key_column
+        The name of the primary key column to add, as the first column.
+    start
+        The value of the primary key for the first row.
+
+    """
 
     # Get a list of Parquet files inside the dataset directory.
     files = list(sorted(path.glob("**/*.parquet")))
 
     # Loop over each file and add the primary key column.
-    pk = 1
+    pk = start
     for file in files:
         lf = polars.scan_parquet(file)
         nrows = lazy_frame_row_count(lf)

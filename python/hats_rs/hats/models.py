@@ -25,7 +25,13 @@ from pydantic import (
 from hats_rs.tools import PrettyDumper
 
 
-__all__: list[str] = ["ConvertToHATSModel", "PhaseModel", "HATSPropertiesModel"]
+__all__: list[str] = [
+    "ConvertToHATSModel",
+    "PhaseModel",
+    "HATSPropertiesModel",
+    "UpdateHATSModel",
+    "UpdateRecordModel",
+]
 
 
 class ConvertToHATSModel(BaseModel):
@@ -49,10 +55,33 @@ class ConvertToHATSModel(BaseModel):
         Field(description="The reference HEALPix order."),
     ] = 29
 
+    max_rows_per_pixel: Annotated[
+        int | None,
+        Field(description="The maximum number of rows per pixel."),
+    ] = None
+
+    max_kilobytes_per_pixel: Annotated[
+        int | None,
+        Field(description="The maximum number of kilobytes per pixel."),
+    ] = None
+
+    max_order: Annotated[
+        int | None,
+        Field(description="The maximum HEALPix order of the partition."),
+    ] = None
+
     phases: Annotated[
         list[PhaseModel],
         Field(
             description="Phases of the conversion to HATS format.",
+            default_factory=list,
+        ),
+    ]
+
+    updates: Annotated[
+        list[UpdateRecordModel],
+        Field(
+            description="Updates applied to the object catalogue after the conversion.",
             default_factory=list,
         ),
     ]
@@ -157,6 +186,157 @@ class ConvertToHATSModel(BaseModel):
                     default_flow_style=False,
                     allow_unicode=True,
                 )
+
+
+class UpdateRecordModel(BaseModel):
+    """A record of an update to the object catalogue."""
+
+    date: Annotated[
+        str,
+        Field(description="The date the update was completed, in ISO 8601 format."),
+    ]
+
+    data_files: Annotated[
+        list[str],
+        Field(description="The input files of the update.", default_factory=list),
+    ]
+
+    n_rows_input: Annotated[
+        int,
+        Field(description="The number of rows in the input files."),
+    ] = 0
+
+    n_rows_added: Annotated[
+        int,
+        Field(description="The number of rows added to the object catalogue."),
+    ] = 0
+
+
+UPDATE_PHASES_T = Literal[
+    "stage",
+    "validate",
+    "assign",
+    "merge",
+    "repartition",
+    "rechunk",
+    "metadata",
+    "indices",
+    "margins",
+    "density_map",
+]
+
+
+class UpdateHATSModel(BaseModel):
+    """Model tracking the progress of an update of the object catalogue."""
+
+    object_path: Annotated[
+        pathlib.Path,
+        Field(description="The path to the object catalogue."),
+    ]
+
+    data_files: Annotated[
+        list[str],
+        Field(description="The input Parquet files.", default_factory=list),
+    ]
+
+    on_duplicate: Annotated[
+        Literal["error", "skip"],
+        Field(description="What to do with rows with duplicate primary keys."),
+    ] = "error"
+
+    completed_phases: Annotated[
+        list[UPDATE_PHASES_T],
+        Field(description="The phases already completed.", default_factory=list),
+    ]
+
+    n_rows_before: Annotated[
+        int,
+        Field(description="The number of rows in the object catalogue before."),
+    ] = 0
+
+    n_rows_input: Annotated[
+        int,
+        Field(description="The number of rows in the input files."),
+    ] = 0
+
+    n_rows_added: Annotated[
+        int,
+        Field(description="The number of rows to add after removing duplicates."),
+    ] = 0
+
+    assigned_pixels: Annotated[
+        list[tuple[int, int]],
+        Field(
+            description="The (Norder, Npix) pixels that received new rows.",
+            default_factory=list,
+        ),
+    ]
+
+    split_pixels: Annotated[
+        list[tuple[int, int]],
+        Field(
+            description="The (Norder, Npix) pixels that were split to a higher order.",
+            default_factory=list,
+        ),
+    ]
+
+    created_pixels: Annotated[
+        list[tuple[int, int]],
+        Field(
+            description="The (Norder, Npix) pixels created when splitting pixels.",
+            default_factory=list,
+        ),
+    ]
+
+    @property
+    def model_path(self) -> pathlib.Path:
+        """The path to the ``_update.yaml`` file."""
+
+        return self.object_path / "_update.yaml"
+
+    @classmethod
+    def read(cls, object_path: pathlib.Path | str) -> UpdateHATSModel | None:
+        """Reads the ``_update.yaml`` file. Returns :obj:`None` if it does not exist."""
+
+        object_path = pathlib.Path(object_path)
+        input_file = object_path / "_update.yaml"
+        if not input_file.exists():
+            return None
+
+        with input_file.open("r") as f:
+            update_dict = yaml.safe_load(f)
+
+        model = UpdateHATSModel.model_validate(update_dict)
+        model.object_path = object_path
+
+        return model
+
+    def is_complete(self, phase: UPDATE_PHASES_T) -> bool:
+        """Returns whether a phase has been completed."""
+
+        return phase in self.completed_phases
+
+    def complete_phase(self, phase: UPDATE_PHASES_T) -> None:
+        """Marks a phase as completed and writes the model."""
+
+        if phase not in self.completed_phases:
+            self.completed_phases.append(phase)
+
+        self.write()
+
+    def write(self) -> None:
+        """Writes the model to the ``_update.yaml`` file."""
+
+        with self.model_path.open("w") as f:
+            yaml.dump(
+                self.model_dump(mode="json"),
+                stream=f,
+                Dumper=PrettyDumper,
+                sort_keys=False,
+                indent=2,
+                default_flow_style=False,
+                allow_unicode=True,
+            )
 
 
 class PhaseModel(BaseModel):
