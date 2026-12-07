@@ -6,12 +6,12 @@ This document records the main changes to the `hats-rs` code.
 
 ### 🚀 New
 
-* Added `HATS.update()` and the `hats-rs update` command to add new rows from Parquet files to an existing collection. The new rows are assigned to the existing pixels of the object catalogue (rows in regions without data go to new pixels that do not overlap the existing ones), pixels that grow over the maximum size are split, and only the affected index entries and margin cache pixels are recreated. Rows with a primary key already in the collection raise an error unless `on_duplicate="skip"` is used. Interrupted updates can be resumed by running the update again with the same files.
-* The conversion now stores `max_rows_per_pixel`, `max_kilobytes_per_pixel`, and `max_order` in `_convert.yaml`, so that updates use the same limits.
+* #4: Added `HATS.update()` and the `hats-rs update` command to add new rows from Parquet files to an existing collection. The new rows are assigned to the existing pixels of the object catalogue (rows in regions without data go to new pixels that do not overlap the existing ones), pixels that grow over the maximum size are split, and only the affected index entries and margin cache pixels are recreated. Rows with a primary key already in the collection raise an error unless `on_duplicate="skip"` is used. Interrupted updates can be resumed by running the update again with the same files.
+* #4: The conversion now stores `max_rows_per_pixel`, `max_kilobytes_per_pixel`, and `max_order` in `_convert.yaml`, so that updates use the same limits.
 
 ### 🔧 Fixed
 
-* Converting a catalogue with `create_primary_key: true` in the schema and rechunking enabled (the default) failed because the rechunk phase, which sorts by the primary key, ran before the primary key was created. The primary key is now added before rechunking.
+* #4: Converting a catalogue with `create_primary_key: true` in the schema and rechunking enabled (the default) failed because the rechunk phase, which sorts by the primary key, ran before the primary key was created. The primary key is now added before rechunking.
 
 ### ⚙️ Engineering
 
