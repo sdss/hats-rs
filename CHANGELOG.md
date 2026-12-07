@@ -17,6 +17,7 @@ This document records the main changes to the `hats-rs` code.
 
 * #3: Removed the unused `chrono` and `numpy` Rust dependencies and the unused `row_hash`, `strings`, `trigonometry`, `semi_anti_join`, and `is_in` Polars features, left over from the cross-matching code that moved to `xmatch-rs`.
 * Added a PostgreSQL service to the test workflow so that the database tests run in CI.
+* Added `pyyaml` as a direct dependency. It is imported by `hats_rs` but was only installed as a dependency of another package.
 
 ## 0.1.0 - 2026-12-05
 

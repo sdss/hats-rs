@@ -20,6 +20,7 @@ dependencies = [
     "narwhals>=2.23.0",
     "polars[rt64]>=2.1.0",
     "pydantic>=2.12.5",
+    "pyyaml>=6.0",
     "questionary>=2.1.1",
     "sdsstools>=1.9.7",
 ]
