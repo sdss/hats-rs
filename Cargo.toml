@@ -23,7 +23,7 @@ opt-level = 1
 
 [profile.optimised]
 inherits = "release"
-opt-level = "s"
+opt-level = 3
 lto = true          # Enable Link Time Optimization to remove dead code across crates
 codegen-units = 1   # Allow maximum cross-crate optimization (increases compile time)
 
@@ -36,7 +36,7 @@ glob = "0.3.3"
 # The dtype-* and timezones features let arbitrary catalogue columns pass through the
 # repartition, rechunk, margin and index routines.
 polars = { version = "0.55.2", features = ["lazy", "parquet", "object", "dtype-u8", "dtype-u16", "dtype-datetime", "timezones", "dtype-array"] }
-pyo3 = { version = "0.29", default-features = false,  features = ["extension-module", "anyhow"] }
+pyo3 = { version = "0.29", default-features = false,  features = ["extension-module", "anyhow", "abi3-py312"] }
 pyo3-polars = { version = "0.28", features = ["derive", "lazy"] }
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }

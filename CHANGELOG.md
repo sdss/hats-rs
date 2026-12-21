@@ -2,6 +2,14 @@
 
 This document records the main changes to the `hats-rs` code.
 
+## Next release
+
+### ⚙️ Engineering
+
+* The release wheels are now built for the stable ABI (`abi3`, Python 3.12 and later), so each platform needs a single build instead of one per Python version. This also adds wheels for Python 3.12 and 3.13.
+* The macOS x86_64 wheel is now cross-compiled on the Apple Silicon runner.
+* The `optimised` build profile now uses `opt-level = 3` instead of `"s"`, optimising for speed rather than binary size.
+
 ## 0.2.0 - 2026-12-21
 
 ### 🚀 New
